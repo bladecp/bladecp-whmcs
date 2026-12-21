@@ -117,56 +117,44 @@ final class OptionGroups
     }
 
     /**
-     * Moedas do WHMCS sem preço sincronizado em TODAS as nossas
-     * sub-options (mesma lógica de `ConfigurableOptions`, escopada aos
-     * NOSSOS gids). Vazio = tudo coberto / sem grupos. Fail-soft `[]`.
+     * Moedas do WHMCS sem preço nas escolhas visíveis dos NOSSOS grupos
+     * (`ConfigurableOptions::currenciesMissingIn`: escolhas ocultas não
+     * contam). Com `$currentGroupUuids`, os grupos que o catálogo publica
+     * agora, um grupo que saiu do catálogo só conta enquanto estiver
+     * ligado a um produto: sem vínculo ele não aparece em pedido nenhum, e
+     * a sincronização não volta a precificá-lo. Vazio = tudo coberto / sem
+     * grupos. Fail-soft `[]`.
      *
+     * @param string[]|null $currentGroupUuids null = todos os nossos grupos
      * @return string[]
      */
-    public static function currenciesMissingPricing(): array
+    public static function currenciesMissingPricing(?array $currentGroupUuids = null): array
     {
         try {
             $db = self::db();
-            $gids = OptionGroupsMap::ownedGids();
-            if ($db === null || $gids === []) {
+            $owned = OptionGroupsMap::allGroups();
+            if ($db === null || $owned === []) {
                 return [];
             }
-            $subIds = [];
+            if ($currentGroupUuids === null) {
+                return ConfigurableOptions::currenciesMissingIn(array_values($owned));
+            }
+            $current = array_flip(array_map('strval', $currentGroupUuids));
+            $linked = [];
             foreach (
-                $db::table('tblproductconfigoptionssub')
-                    ->join(
-                        'tblproductconfigoptions',
-                        'tblproductconfigoptions.id',
-                        '=',
-                        'tblproductconfigoptionssub.configid'
-                    )
-                    ->whereIn('tblproductconfigoptions.gid', $gids)
-                    ->get(['tblproductconfigoptionssub.id']) as $s
+                $db::table('tblproductconfiglinks')
+                    ->whereIn('gid', array_values(array_unique(array_map('intval', $owned))))
+                    ->get(['gid']) as $link
             ) {
-                $subIds[] = (int) $s->id;
+                $linked[(int) $link->gid] = true;
             }
-            $need = count($subIds);
-            if ($need === 0) {
-                return [];
-            }
-            $have = [];
-            foreach (
-                $db::table('tblpricing')
-                    ->where('type', 'configoptions')
-                    ->whereIn('relid', $subIds)
-                    ->get(['currency']) as $p
-            ) {
-                $cid = (int) $p->currency;
-                $have[$cid] = ($have[$cid] ?? 0) + 1;
-            }
-            $missing = [];
-            foreach ($db::table('tblcurrencies')->get() as $c) {
-                $cid = (int) $c->id;
-                if (($have[$cid] ?? 0) < $need) {
-                    $missing[] = strtoupper((string) $c->code);
+            $gids = [];
+            foreach ($owned as $uuid => $gid) {
+                if (isset($current[(string) $uuid]) || isset($linked[(int) $gid])) {
+                    $gids[] = (int) $gid;
                 }
             }
-            return $missing;
+            return ConfigurableOptions::currenciesMissingIn($gids);
         } catch (\Throwable) {
             return [];
         }

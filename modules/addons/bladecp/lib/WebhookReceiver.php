@@ -367,7 +367,7 @@ final class WebhookReceiver
             } else {
                 $query->where('f.fieldname', 'BladeCP Provision UUID');
             }
-            $row = $query->select(['v.relid', 'h.server'])->first();
+            $row = $query->select(['v.relid', 'h.server', 'h.packageid', 'h.domainstatus'])->first();
             $serviceId = $row !== null ? (int) ($row->relid ?? 0) : 0;
             if ($serviceId <= 0) {
                 return ['ok' => false, 'reason' => 'service-not-found'];
@@ -378,9 +378,18 @@ final class WebhookReceiver
             if ($isVibeAccount && !self::matchesVibeContext($event, $serviceId)) {
                 return ['ok' => false, 'reason' => 'vibe-context-mismatch'];
             }
-            \WHMCS\Database\Capsule::table('tblhosting')
-                ->where('id', $serviceId)
-                ->update(['domainstatus' => $status]);
+            if (!self::mayLeave((string) ($row->domainstatus ?? ''), $status)) {
+                return ['ok' => false, 'reason' => 'terminal-service'];
+            }
+            $provisionStatus = $isVibeAccount ? '' : self::provisionStatus($event);
+            \WHMCS\Database\Capsule::connection()->transaction(static function () use ($serviceId, $status, $provisionStatus, $row): void {
+                \WHMCS\Database\Capsule::table('tblhosting')
+                    ->where('id', $serviceId)
+                    ->update(['domainstatus' => $status]);
+                if ($provisionStatus !== '') {
+                    self::storeProvisionStatus($serviceId, (int) ($row->packageid ?? 0), $provisionStatus);
+                }
+            });
             return [
                 'ok' => true,
                 'serviceId' => $serviceId,
@@ -388,6 +397,74 @@ final class WebhookReceiver
             ];
         } catch (\Throwable) {
             return ['ok' => false, 'reason' => 'storage-error'];
+        }
+    }
+
+    /** WHMCS statuses a BladeCP notice never reopens. */
+    public const TERMINAL_STATUSES = ['Terminated', 'Cancelled', 'Fraud'];
+
+    /**
+     * A late or replayed notice never reopens a service the partner already
+     * closed. Fraud and Terminated never change; a Cancelled service may only
+     * record that BladeCP finished removing it.
+     */
+    public static function mayLeave(string $current, string $target): bool
+    {
+        $current = ucfirst(strtolower(trim($current)));
+        if (!in_array($current, self::TERMINAL_STATUSES, true)) {
+            return true;
+        }
+        return $current === 'Cancelled' && $target === 'Terminated';
+    }
+
+    /**
+     * Raw BladeCP state carried by an infrastructure notice, used to keep the
+     * manual delivery state of a Dedicated service current.
+     *
+     * @param array<string,mixed> $event
+     */
+    public static function provisionStatus(array $event): string
+    {
+        $status = strtolower(trim((string) ($event['status'] ?? '')));
+        if ($status !== '' && preg_match('/^[a-z_]{1,40}$/', $status) === 1) {
+            return $status;
+        }
+        return match (strtolower(trim((string) ($event['event'] ?? '')))) {
+            'provision.suspended' => 'suspended',
+            'provision.unsuspended', 'provision.active', 'provision.activated' => 'active',
+            'provision.terminated', 'provision.deleted' => 'deleted',
+            default => '',
+        };
+    }
+
+    /**
+     * Updates "BladeCP Provision Status" only where the service already keeps
+     * it (Dedicated). No field is created for other product types.
+     */
+    private static function storeProvisionStatus(int $serviceId, int $productId, string $value): void
+    {
+        if ($serviceId <= 0 || $productId <= 0) {
+            return;
+        }
+        $fieldId = (int) \WHMCS\Database\Capsule::table('tblcustomfields')
+            ->where('type', 'product')
+            ->where('relid', $productId)
+            ->where('fieldname', 'BladeCP Provision Status')
+            ->value('id');
+        if ($fieldId <= 0) {
+            return;
+        }
+        $updated = \WHMCS\Database\Capsule::table('tblcustomfieldsvalues')
+            ->where('fieldid', $fieldId)
+            ->where('relid', $serviceId)
+            ->update(['value' => $value]);
+        if ($updated === 0 && !\WHMCS\Database\Capsule::table('tblcustomfieldsvalues')
+            ->where('fieldid', $fieldId)->where('relid', $serviceId)->exists()) {
+            \WHMCS\Database\Capsule::table('tblcustomfieldsvalues')->insert([
+                'fieldid' => $fieldId,
+                'relid' => $serviceId,
+                'value' => $value,
+            ]);
         }
     }
 

@@ -7,9 +7,9 @@ publish it.
 ## The three steps
 
 ```sh
-./scripts/public-release.sh prepare 0.9.0-rc.11
-./scripts/public-release.sh stage-github 0.9.0-rc.11 --public-base <clean-public-main-checkout>
-./scripts/public-release.sh publish 0.9.0-rc.11 --confirm-publication v0.9.0-rc.11
+./scripts/public-release.sh prepare 0.9.0-rc.13
+./scripts/public-release.sh stage-github 0.9.0-rc.13 --public-base <clean-public-main-checkout>
+./scripts/public-release.sh publish 0.9.0-rc.13 --confirm-publication v0.9.0-rc.13
 ```
 
 `prepare` runs the release gates and creates the reviewed artifact directory.
@@ -19,7 +19,7 @@ publishes files.
 
 `publish` is intentionally separate. It requires the exact version confirmation and an additional maintainer-controlled safety lock. It validates the staged commit, tag, checksum and approved GitHub destination before it can perform an external write. It never force-pushes.
 
-Publish `v0.9.0-rc.11` as a pre-release based on the existing public `main`
+Publish `v0.9.0-rc.13` as a pre-release based on the existing public `main`
 history. Do not describe it as a stable version until the planned partner
 validation period is complete.
 
@@ -35,20 +35,20 @@ Every public release includes:
 - public documentation, templates and tested automation.
 
 The released ZIP is validated from the artifact itself in disposable WHMCS
-installations. For `v0.9.0-rc.11`, validate it with WHMCS 8.13.3 and WHMCS
+installations. For `v0.9.0-rc.13`, validate it with WHMCS 8.13.3 and WHMCS
 9.0.6. Source-tree tests are useful, but they do not replace this
 artifact-only validation.
 
 When a release changes client-facing UI, refresh all three localized README
-sets: English, Portuguese (Brazil) and Spanish. Each set must include overview,
-configuration, plans, pricing, marketplace, operations and diagnostics, and
-the client-service view. Capture the full WHMCS UI and the BladeCP addon in the
-same language. Public documentation and captures must use `api.bladecp.com`
-only, neutral data such as `example.com`, and no real people, organizations,
-domains, customer records, credentials or operational identifiers.
-The client-service capture must come from a dedicated neutral demonstration
-service whose domain is `example.com` in both WHMCS and BladeCP. Do not alter a
-bitmap or replace rendered DOM text to simulate localization or sanitized data.
+sets: English, Portuguese (Brazil) and Spanish. Each set must include
+overview, configuration, plans, pricing, components, client area, migrations
+to review and diagnostics. Capture only the addon area, below the WHMCS
+header, in the language of the matching README. Public documentation and
+captures must use `api.bladecp.com` only, neutral data such as `example.com`,
+and no real people, organizations, domains, customer records, credentials or
+operational identifiers. The full contract is in
+[the screenshot contract](../assets/screenshots/README.md). Do not invent a
+state or a count, and do not edit text inside a bitmap.
 
 ## Safety checks
 

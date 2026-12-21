@@ -29,7 +29,6 @@ final class ComponentAvailability
     public const LOCATION_OPTION = 'Location';
 
     /** "Nothing selected" values of the order form (UI sentinels). */
-    private const NONE = ['', '0', '— não incluir —', '— Nenhum —'];
 
     /**
      * Catalog index: slug => [versionId => true]. An empty version list
@@ -150,7 +149,7 @@ final class ComponentAvailability
                 continue;
             }
             $label = trim((string) $value);
-            if (in_array($label, self::NONE, true)) {
+            if (ChoiceLabels::isUnselected($label)) {
                 continue;
             }
             if (!isset($labels[$catKey][$label])) {
@@ -202,14 +201,14 @@ final class ComponentAvailability
         $choices = $group !== null ? self::cartChoices($group, $cartConfigoptions) : [];
 
         $comboName = trim((string) ($choices[self::COMBO_OPTION] ?? ''));
-        $comboChosen = $comboName !== '' && !in_array($comboName, self::NONE, true);
+        $comboChosen = $comboName !== '' && !ChoiceLabels::isUnselected($comboName);
         $comboTokens = $comboChosen
             ? ComboResolver::slugsForComboName($comboName)
             : ComboResolver::slugsForProduct($productId);
         $categoryChoices = [];
         foreach ($choices as $name => $label) {
             if ($name !== self::COMBO_OPTION && $name !== self::LOCATION_OPTION
-                && !in_array($label, self::NONE, true)) {
+                && !ChoiceLabels::isUnselected($label)) {
                 $categoryChoices[$name] = $label;
             }
         }

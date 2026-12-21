@@ -6,7 +6,9 @@ namespace WHMCS\Module\Server\Bladecp\Functions\Stack;
 
 use WHMCS\Module\Server\Bladecp\Api\Client;
 use WHMCS\Module\Server\Bladecp\Api\Exceptions\ApiException;
+use WHMCS\Module\Server\Bladecp\Helpers\AdminText;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
+use WHMCS\Module\Server\Bladecp\Helpers\ProvisionLifecycle;
 use WHMCS\Module\Server\Bladecp\Helpers\ServiceProperties;
 
 if (!defined('WHMCS')) {
@@ -50,8 +52,18 @@ final class CancelService
         }
         $client = Client::fromParams($params);
         $body = self::buildBody($when, self::DEFAULT_CATEGORY, self::DEFAULT_REASON);
-        $key = 'whmcs-' . ($params['serviceid'] ?? '0')
-            . '-cancel-' . $body['when'];
+        // A revoked cancellation (reactivation) followed by a new one on the
+        // same day must reach the API, so the key follows the current state.
+        $snapshot = ProvisionLifecycle::snapshot($client, $uuid);
+        if ($snapshot === null) {
+            Logger::logCall('CancelService', ['uuid' => $uuid, 'when' => $body['when']], ['error' => 'state_unavailable']);
+            return AdminText::t('lifecycle.state_unavailable');
+        }
+        $key = ProvisionLifecycle::key(
+            $params['serviceid'] ?? '0',
+            'cancel-' . $body['when'],
+            $snapshot
+        );
 
         try {
             $response = $client->post(

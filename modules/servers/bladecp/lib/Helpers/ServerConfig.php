@@ -100,6 +100,48 @@ final class ServerConfig
         return $params === null ? null : Client::fromParams($params);
     }
 
+    /**
+     * The one enabled BladeCP Server record of a product's server group: the
+     * account WHMCS provisions that product with. A WHMCS with several
+     * BladeCP accounts must judge and price each product by its own account,
+     * never by the one selected in the administration. No group, no server
+     * or more than one server resolves to `null` (fail closed).
+     */
+    public static function serverIdForProduct(int $productId): ?int
+    {
+        if ($productId <= 0 || !class_exists(\WHMCS\Database\Capsule::class)) {
+            return null;
+        }
+        try {
+            $groupId = (int) \WHMCS\Database\Capsule::table('tblproducts')
+                ->where('id', $productId)
+                ->where('servertype', 'bladecp')
+                ->value('servergroup');
+            if ($groupId <= 0) {
+                return null;
+            }
+            $ids = [];
+            foreach (\WHMCS\Database\Capsule::table('tblservergroupsrel')->where('groupid', $groupId)->get(['serverid']) as $rel) {
+                $id = (int) ($rel->serverid ?? 0);
+                if ($id > 0 && \WHMCS\Database\Capsule::table('tblservers')
+                    ->where('id', $id)->where('type', 'bladecp')->where('disabled', 0)->exists()) {
+                    $ids[$id] = true;
+                }
+            }
+            return count($ids) === 1 ? (int) array_key_first($ids) : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** Client of the product's own BladeCP account, or `null`. */
+    public static function clientForProductId(int $productId): ?Client
+    {
+        $serverId = self::serverIdForProduct($productId);
+
+        return $serverId === null ? null : self::clientForServerId($serverId);
+    }
+
     /** Client do Server record administrativo explicitamente selecionado. */
     public static function clientForServerId(int $serverId): ?Client
     {

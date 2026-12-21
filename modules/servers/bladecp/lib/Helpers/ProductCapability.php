@@ -86,6 +86,38 @@ final class ProductCapability
                 'CancelNow',
                 'ServiceSingleSignOn',
                 'ClientArea',
+                'AuthorizeWithoutPayment',
+                'RemovePaymentAuthorization',
+            ],
+        ],
+        // Usage accounts: free activation, no machine and no key created by
+        // WHMCS. Both types share one handler namespace and differ only by
+        // the capability they enable on the customer's usage account.
+        ProductType::GPU => [
+            'namespace' => 'Usage',
+            'configurable' => true,
+            'legacy' => false,
+            'operations' => [
+                'CreateAccount',
+                'SuspendAccount',
+                'UnsuspendAccount',
+                'TerminateAccount',
+                'ServiceSingleSignOn',
+                'ClientArea',
+                'HibernateAll',
+            ],
+        ],
+        ProductType::AI => [
+            'namespace' => 'Usage',
+            'configurable' => true,
+            'legacy' => false,
+            'operations' => [
+                'CreateAccount',
+                'SuspendAccount',
+                'UnsuspendAccount',
+                'TerminateAccount',
+                'ServiceSingleSignOn',
+                'ClientArea',
             ],
         ],
     ];

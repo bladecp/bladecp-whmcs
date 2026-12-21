@@ -62,12 +62,27 @@ function bladecp_ConfigOptions(array $params = []): array
 function bladecp_AdminServicesTabFields(array $params): array
 {
     try {
+        if (\WHMCS\Module\Server\Bladecp\Helpers\ProductType::isUsage(\WHMCS\Module\Server\Bladecp\Helpers\ProductType::getFromParams($params))) {
+            return ['BladeCP' => \WHMCS\Module\Server\Bladecp\Ui\UsageAdminPanel::render($params)];
+        }
         return [
             'BladeCP' =>
                 \WHMCS\Module\Server\Bladecp\Ui\AdminPanel::render($params),
         ];
     } catch (\Throwable) {
         return [];
+    }
+}
+
+/** Saves the GPU and AI limits edited in the admin tab. */
+function bladecp_AdminServicesTabFieldsSave(array $params): void
+{
+    try {
+        if (\WHMCS\Module\Server\Bladecp\Helpers\ProductType::isUsage(\WHMCS\Module\Server\Bladecp\Helpers\ProductType::getFromParams($params))) {
+            \WHMCS\Module\Server\Bladecp\Ui\UsageAdminPanel::save($params, $_POST);
+        }
+    } catch (\Throwable) {
+        // WHMCS offers no error channel here; the tab shows the saved state.
     }
 }
 
@@ -130,10 +145,39 @@ function bladecp_ChangePackage(array $params)
  */
 function bladecp_AdminCustomButtonArray(array $params = []): array
 {
+    // Labels follow the administrator language; the values are the stable
+    // callback names WHMCS posts back.
+    // GPU and AI have no billing cycle to cancel: usage is paid from credit.
+    try {
+        $type = \WHMCS\Module\Server\Bladecp\Helpers\ProductType::getFromParams($params);
+    } catch (\Throwable) {
+        $type = '';
+    }
+    if ($type === \WHMCS\Module\Server\Bladecp\Helpers\ProductType::GPU) {
+        return [\WHMCS\Module\Server\Bladecp\Helpers\AdminText::t('button.hibernate_all') => 'HibernateAll'];
+    }
+    if ($type === \WHMCS\Module\Server\Bladecp\Helpers\ProductType::AI) {
+        return [];
+    }
+    if ($type === \WHMCS\Module\Server\Bladecp\Helpers\ProductType::VIBE) {
+        // A paid plan is delivered only after payment. These record or
+        // withdraw an administrator's explicit exception for one service.
+        return [
+            \WHMCS\Module\Server\Bladecp\Helpers\AdminText::t('button.cancel_cycle_end') => 'CancelAtCycleEnd',
+            \WHMCS\Module\Server\Bladecp\Helpers\AdminText::t('button.cancel_now') => 'CancelNow',
+            \WHMCS\Module\Server\Bladecp\Helpers\AdminText::t('button.vibe_authorize') => 'AuthorizeWithoutPayment',
+            \WHMCS\Module\Server\Bladecp\Helpers\AdminText::t('button.vibe_authorization_remove') => 'RemovePaymentAuthorization',
+        ];
+    }
     return [
-        'Cancelar no fim do ciclo' => 'CancelAtCycleEnd',
-        'Cancelar agora (sem destruir)' => 'CancelNow',
+        \WHMCS\Module\Server\Bladecp\Helpers\AdminText::t('button.cancel_cycle_end') => 'CancelAtCycleEnd',
+        \WHMCS\Module\Server\Bladecp\Helpers\AdminText::t('button.cancel_now') => 'CancelNow',
     ];
+}
+
+function bladecp_HibernateAll(array $params)
+{
+    return bladecp_dispatch('HibernateAll', $params);
 }
 
 function bladecp_CancelAtCycleEnd(array $params)
@@ -144,6 +188,16 @@ function bladecp_CancelAtCycleEnd(array $params)
 function bladecp_CancelNow(array $params)
 {
     return bladecp_dispatch('CancelNow', $params);
+}
+
+function bladecp_AuthorizeWithoutPayment(array $params)
+{
+    return bladecp_dispatch('AuthorizeWithoutPayment', $params);
+}
+
+function bladecp_RemovePaymentAuthorization(array $params)
+{
+    return bladecp_dispatch('RemovePaymentAuthorization', $params);
 }
 
 function bladecp_ChangePassword(array $params)
@@ -174,9 +228,21 @@ if (!function_exists('bladecp_ClientArea')) {
             return bladecp_federation_clientarea($params);
         }
         if ((string) ($_GET['m'] ?? '') === 'bladecp'
+            && (string) ($_GET['action'] ?? '') === 'panel-admin-access'
+            && function_exists('bladecp_panel_admin_access_clientarea')) {
+            return bladecp_panel_admin_access_clientarea($params);
+        }
+        if ((string) ($_GET['m'] ?? '') === 'bladecp'
             && (string) ($_GET['action'] ?? '') === 'vibe-service-identity'
             && function_exists('bladecp_vibe_service_identity_clientarea')) {
             return bladecp_vibe_service_identity_clientarea($params);
+        }
+        if ((string) ($_GET['m'] ?? '') === 'bladecp'
+            && ((string) ($_GET['action'] ?? '') === 'usage-identity'
+                || ((string) ($_GET['action'] ?? '') === 'vibe-identity-callback'
+                    && (($_SESSION['bladecp_usage_identity_context']['route'] ?? '') === 'usage-identity')))
+            && function_exists('bladecp_usage_identity_clientarea')) {
+            return bladecp_usage_identity_clientarea($params);
         }
         if ((string) ($_GET['m'] ?? '') === 'bladecp'
             && (string) ($_GET['action'] ?? '') === 'vibe-identity-callback'
@@ -185,8 +251,11 @@ if (!function_exists('bladecp_ClientArea')) {
             && function_exists('bladecp_vibe_service_identity_clientarea')) {
             return bladecp_vibe_service_identity_clientarea($params);
         }
+        // The legacy Vibe Free identity callback shares the action name with
+        // the service identity flow; without that flow's session context it
+        // belongs to Vibe Free, exactly as in the addon's definition.
         if ((string) ($_GET['m'] ?? '') === 'bladecp'
-            && (string) ($_GET['action'] ?? '') === 'vibe-free'
+            && in_array((string) ($_GET['action'] ?? ''), ['vibe-free', 'vibe-identity-callback'], true)
             && function_exists('bladecp_vibe_free_clientarea')) {
             return bladecp_vibe_free_clientarea($params);
         }

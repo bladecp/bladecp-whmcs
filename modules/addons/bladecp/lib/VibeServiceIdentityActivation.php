@@ -6,6 +6,7 @@ namespace WHMCS\Module\Addon\Bladecp;
 
 use WHMCS\Module\Server\Bladecp\Api\Client;
 use WHMCS\Module\Server\Bladecp\Functions\Vibe\ServiceSingleSignOn;
+use WHMCS\Module\Server\Bladecp\Helpers\CommercialEntitlement;
 use WHMCS\Module\Server\Bladecp\Helpers\ServerConfig;
 use WHMCS\Module\Server\Bladecp\Helpers\VibePlanReference;
 
@@ -40,6 +41,10 @@ final class VibeServiceIdentityActivation
             $service = \WHMCS\Database\Capsule::table('tblhosting')->where('id', $serviceId)->where('userid', $clientId)->first();
             if ($service === null || strtolower((string) $service->domainstatus) !== 'active') {
                 return self::error(ClientCopy::text('client-flows', 'service_must_be_active'));
+            }
+            // Recheck under the lock: Active can be set on order, before payment.
+            if (!CommercialEntitlement::allows($serviceId)) {
+                return self::error(ClientCopy::text('client-flows', 'service_payment_pending'));
             }
             $product = \WHMCS\Database\Capsule::table('tblproducts')->where('id', (int) $service->packageid)->first();
             if ($product === null || $product->servertype !== 'bladecp' || $product->configoption1 !== 'vibe') {
@@ -421,45 +426,13 @@ final class VibeServiceIdentityActivation
     }
 
     /**
-     * A Pending service alone is not commercial authority. Require its exact
-     * WHMCS order plus an invoice item tied to this service on a paid invoice.
+     * A Pending service alone is not commercial authority. Every path asks
+     * the same decision the activation, sign-in and resume paths ask.
      */
     private static function hasPaidInvoiceForService(object $service): bool
     {
-        try {
-            $schema = \WHMCS\Database\Capsule::schema();
-            foreach (['tblorders', 'tblinvoices', 'tblinvoiceitems'] as $table) {
-                if (!$schema->hasTable($table)) {
-                    return false;
-                }
-            }
-            $serviceId = self::positiveId($service->id ?? null);
-            $orderId = self::positiveId($service->orderid ?? null);
-            $orderColumns = array_flip($schema->getColumnListing('tblorders'));
-            $invoiceColumns = array_flip($schema->getColumnListing('tblinvoices'));
-            $itemColumns = array_flip($schema->getColumnListing('tblinvoiceitems'));
-            if ($serviceId === null || $orderId === null
-                || !isset($orderColumns['invoiceid'], $invoiceColumns['status'], $itemColumns['invoiceid'], $itemColumns['relid'], $itemColumns['type'])) {
-                return false;
-            }
-            $order = \WHMCS\Database\Capsule::table('tblorders')->where('id', $orderId)->first();
-            $invoiceId = $order === null ? null : self::positiveId($order->invoiceid ?? null);
-            if ($invoiceId === null) {
-                return false;
-            }
-            $invoice = \WHMCS\Database\Capsule::table('tblinvoices')->where('id', $invoiceId)->first();
-            if ($invoice === null || strcasecmp(trim((string) ($invoice->status ?? '')), 'Paid') !== 0) {
-                return false;
-            }
-            if (isset($invoiceColumns['userid'])
-                && (int) ($invoice->userid ?? 0) !== (int) ($service->userid ?? 0)) {
-                return false;
-            }
-            return \WHMCS\Database\Capsule::table('tblinvoiceitems')
-                ->where('invoiceid', $invoiceId)->where('relid', $serviceId)->where('type', 'Hosting')->exists();
-        } catch (\Throwable) {
-            return false;
-        }
+        $serviceId = self::positiveId($service->id ?? null);
+        return $serviceId !== null && CommercialEntitlement::allows($serviceId);
     }
 
     private static function accountIdForService(int $serviceId): ?string

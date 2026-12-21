@@ -191,10 +191,10 @@ final class SelectionRules
         if (is_numeric($value)) {
             return (float) $value > 0;
         }
-        $value = strtolower(trim((string) $value));
-        if ($value === '' || in_array($value, [
-            '0', 'false', 'no', 'off', '— nenhum —', '— não incluir —',
-        ], true)) {
+        $raw = trim((string) $value);
+        $value = strtolower($raw);
+        if ($value === '' || in_array($value, ['0', 'false', 'no', 'off'], true)
+            || ChoiceLabels::isUnselected($raw)) {
             return false;
         }
         return true;

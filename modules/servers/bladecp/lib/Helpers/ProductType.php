@@ -19,6 +19,17 @@ final class ProductType
     public const EDGE_CLOUD = 'edge-cloud';
     public const DEDICATED = 'dedicated';
     public const VIBE = 'vibe';
+    /** On-demand GPU sold by the partner: opens or enables a usage account. */
+    public const GPU = 'gpu';
+    /** AI models sold by the partner: opens or enables a usage account. */
+    public const AI = 'ai';
+    /** Product types backed by a usage account instead of a provision. */
+    public const USAGE_TYPES = [self::GPU, self::AI];
+
+    public static function isUsage(string $type): bool
+    {
+        return in_array(strtolower(trim($type)), self::USAGE_TYPES, true);
+    }
 
     /** Resolve the canonical Customer API product type from WHMCS params. */
     public static function getFromParams(array $params): string

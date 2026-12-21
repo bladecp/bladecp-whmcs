@@ -39,6 +39,13 @@ final class DiagnosticsView
                 // The cron panel is informative and never hides the other checks.
             }
         }
+        if (class_exists(BillingSafetyView::class)) {
+            try {
+                $body .= BillingSafetyView::render($base);
+            } catch (\Throwable) {
+                // The billing panel reads the catalog and never hides the other checks.
+            }
+        }
         $body .= self::readiness($base, $readiness);
         $body .= '<section class="bcp-glossary" aria-labelledby="bcp-glossary-title"><h4 id="bcp-glossary-title">'
             . Layout::escape(I18n::t('diagnostics.glossary.title')) . '</h4>'

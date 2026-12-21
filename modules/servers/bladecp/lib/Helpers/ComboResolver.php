@@ -95,7 +95,8 @@ final class ComboResolver
      */
     public static function slugsForComboName(string $name): array
     {
-        $name = trim($name);
+        // A translated name ("Standard") finds its combo ("Padrão").
+        $name = ChoiceLabels::canonical($name);
         if ($name === '') {
             return [];
         }

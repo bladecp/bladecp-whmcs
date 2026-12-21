@@ -8,9 +8,11 @@ use WHMCS\Module\Server\Bladecp\Api\Client;
 use WHMCS\Module\Server\Bladecp\Api\Exceptions\ApiException;
 use WHMCS\Module\Server\Bladecp\Api\OptionCatalog;
 use WHMCS\Module\Server\Bladecp\Config\Loaders;
+use WHMCS\Module\Server\Bladecp\Helpers\AdminText;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
 use WHMCS\Module\Server\Bladecp\Helpers\OptionsMapper;
 use WHMCS\Module\Server\Bladecp\Helpers\ParamsMapper;
+use WHMCS\Module\Server\Bladecp\Helpers\ProvisionLifecycle;
 use WHMCS\Module\Server\Bladecp\Helpers\ProvisionPreflight;
 use WHMCS\Module\Server\Bladecp\Helpers\SelectionRules;
 use WHMCS\Module\Server\Bladecp\Helpers\ServiceProperties;
@@ -47,7 +49,14 @@ final class ChangePackage
         if ($optionsError !== null) {
             return $optionsError;
         }
-        $key = 'whmcs-' . ($params['serviceid'] ?? '0') . '-changepackage-' . $newPlan;
+        // Plan A -> B -> A -> B on the same day must apply every change, so
+        // the key follows the state the change starts from.
+        $snapshot = ProvisionLifecycle::snapshot($client, $uuid);
+        if ($snapshot === null) {
+            Logger::logCall('ChangePackage', ['uuid' => $uuid, 'plan' => $newPlan], ['error' => 'state_unavailable']);
+            return AdminText::t('lifecycle.state_unavailable');
+        }
+        $key = ProvisionLifecycle::key($params['serviceid'] ?? '0', 'changepackage-' . $newPlan, $snapshot);
 
         $response = $client->patch(
             "/provisions/{$uuid}",
@@ -59,7 +68,7 @@ final class ChangePackage
             return 'BladeCP: a API confirmou a troca de pacote sem retornar um estado utilizável da provisão. Nenhuma nova sincronização local foi gravada.';
         }
 
-        $optError = self::syncOptions($client, $params, $uuid, (int) $newPlan);
+        $optError = self::syncOptions($client, $params, $uuid, (int) $newPlan, $snapshot['token']);
 
         ServiceProperties::save($params, ['Last Sync' => date('Y-m-d H:i:s')]);
         Logger::logCall('ChangePackage', ['uuid' => $uuid, 'plan' => $newPlan], $response);
@@ -142,7 +151,8 @@ final class ChangePackage
         Client $client,
         array $params,
         string $uuid,
-        int $newPlan
+        int $newPlan,
+        string $stateToken = ''
     ): ?string {
         // Option lookup is best-effort.
         try {
@@ -173,7 +183,8 @@ final class ChangePackage
         $resolved = OptionsMapper::toOptions($opts, $valueMap);
         $body = self::optionsBody($resolved);
         $key = 'whmcs-' . ($params['serviceid'] ?? '0')
-            . '-options-' . md5(json_encode($body, JSON_THROW_ON_ERROR));
+            . '-options-' . md5(json_encode($body, JSON_THROW_ON_ERROR))
+            . ($stateToken !== '' ? '-s' . $stateToken : '');
 
         // Surface errors from the options update.
         try {

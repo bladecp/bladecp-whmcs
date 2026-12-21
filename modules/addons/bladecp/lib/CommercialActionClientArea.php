@@ -233,7 +233,7 @@ final class CommercialActionClientArea
         $service = trim((string) ($response['externalServiceId'] ?? ''));
         $account = trim((string) ($response['accountId'] ?? ''));
         $version = filter_var($response['bindingVersion'] ?? null, FILTER_VALIDATE_INT);
-        if (!in_array($action, ['portal', 'upgrade', 'add_credits', 'support'], true)
+        if (!in_array($action, ['portal', 'upgrade', 'support'], true)
             || !hash_equals((string) $context['serviceId'], $service)
             || !hash_equals($context['accountId'], $account)
             || $version === false || (int) $version !== $context['bindingVersion']) {
@@ -247,7 +247,6 @@ final class CommercialActionClientArea
             'portal' => 'clientarea.php?action=productdetails&id=' . rawurlencode((string) $context['serviceId']),
             'upgrade' => 'index.php?m=bladecp&action=commercial-upgrade',
             'support' => self::supportDestination($response),
-            'add_credits' => self::creditsDestination($response),
         };
     }
 
@@ -296,28 +295,6 @@ final class CommercialActionClientArea
         // The API may only choose this closed local instruction. A ticket must
         // never carry an arbitrary support URL into the browser.
         return ($response['instruction'] ?? null) === 'whmcs_support' ? 'submitticket.php' : null;
-    }
-
-    /** @param array<string,mixed> $response */
-    private static function creditsDestination(array $response): ?string
-    {
-        if (($response['instruction'] ?? null) !== 'whmcs_vibe_credit_product') {
-            return null;
-        }
-        $productId = filter_var($response['productId'] ?? null, FILTER_VALIDATE_INT);
-        if ($productId === false || (int) $productId <= 0) {
-            return null;
-        }
-        try {
-            $product = \WHMCS\Database\Capsule::table('tblproducts')->where('id', (int) $productId)->first();
-            if ($product === null || (string) ($product->servertype ?? '') !== 'bladecp'
-                || strtolower(trim((string) ($product->configoption1 ?? ''))) !== 'vibe-credit') {
-                return null;
-            }
-            return 'cart.php?a=add&pid=' . rawurlencode((string) $productId);
-        } catch (\Throwable) {
-            return null;
-        }
     }
 
     private static function identityError(string $status): string

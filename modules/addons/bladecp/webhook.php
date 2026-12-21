@@ -130,6 +130,58 @@ if (!$candidate) {
     $respond(503, ['ok' => false, 'error' => 'receiver_unavailable']);
 }
 
+// GPU and AI notices have their own shape and handler; the ledger, the
+// signature and the answers are the same as every other notice.
+if (class_exists(\WHMCS\Module\Addon\Bladecp\UsageWebhook::class)
+    && \WHMCS\Module\Addon\Bladecp\UsageWebhook::handles($payload)) {
+    $usageParsed = \WHMCS\Module\Addon\Bladecp\UsageWebhook::parse($payload);
+    $usageEvent = $usageParsed['event'];
+    if ($usageEvent === null) {
+        $respond(400, ['ok' => false, 'error' => $usageParsed['error']]);
+    }
+    $claim = WebhookEventStore::claim(
+        $serverId,
+        $webhookId,
+        (string) $usageEvent['event'],
+        (string) $usageEvent['resourceId'],
+        WebhookConfig::getEndpointId($serverId),
+        $usageEvent['resourceVersion']
+    );
+    if ($claim['state'] === 'processed') {
+        $respond(200, ['ok' => true, 'duplicate' => true]);
+    }
+    if ($claim['state'] === 'ignored') {
+        $respond(202, ['ok' => true, 'ignored' => true]);
+    }
+    if ($claim['state'] !== 'claimed') {
+        $respond(503, ['ok' => false, 'error' => 'receiver_busy']);
+    }
+    \WHMCS\Module\Server\Bladecp\Usage\UsageStore::ensure();
+    $usageResult = \WHMCS\Module\Addon\Bladecp\UsageWebhook::apply($usageEvent, $serverId);
+    if (function_exists('logModuleCall')) {
+        logModuleCall('bladecp', 'WebhookReceiver', [
+            'event' => $usageEvent['event'],
+            'resourceId' => $usageEvent['resourceId'],
+            'resourceKind' => 'usage',
+        ], ['ok' => !empty($usageResult['ok']), 'reason' => (string) ($usageResult['reason'] ?? '')]);
+    }
+    if (!empty($usageResult['ok'])) {
+        if (!WebhookEventStore::complete($claim, 'processed')) {
+            $respond(503, ['ok' => false, 'error' => 'receiver_unavailable']);
+        }
+        $respond(200, ['ok' => true, 'event' => $usageEvent['event']]);
+    }
+    $usageReason = (string) ($usageResult['reason'] ?? '');
+    if ($usageReason === 'not-actionable' || $usageReason === 'terminal-service') {
+        if (!WebhookEventStore::complete($claim, 'ignored')) {
+            $respond(503, ['ok' => false, 'error' => 'receiver_unavailable']);
+        }
+        $respond(202, ['ok' => true, 'ignored' => true, 'event' => $usageEvent['event']]);
+    }
+    WebhookEventStore::fail($claim, $usageReason === '' ? 'apply_failed' : $usageReason);
+    $respond(503, ['ok' => false, 'event' => $usageEvent['event'], 'error' => 'receiver_unavailable']);
+}
+
 $parsedEvent = WebhookReceiver::parseEventResult($payload);
 $event = $parsedEvent['event'];
 if ($event === null) {
@@ -193,7 +245,9 @@ if ($ok) {
 }
 
 $reason = (string) ($result['reason'] ?? '');
-if ($reason === 'not-actionable') {
+// A notice for a service the partner already closed is acknowledged and kept
+// as ignored: retrying it would never be allowed to change the service.
+if ($reason === 'not-actionable' || $reason === 'terminal-service') {
     if (!WebhookEventStore::complete($claim, 'ignored')) {
         $respond(503, ['ok' => false, 'error' => 'receiver_unavailable']);
     }

@@ -60,7 +60,63 @@ final class WebhookConfig
         'vibe.account.suspended',
         'vibe.account.reactivated',
         'vibe.account.terminated',
+        // GPU and AI products: the notices UsageWebhook acts on. BladeCP only
+        // delivers the events an endpoint subscribes to.
+        'usage.account.created',
+        'usage.account.updated',
+        'usage.account.suspended',
+        'usage.account.reactivated',
+        'usage.account.terminated',
+        'usage.ceiling.low',
+        'usage.ceiling.exhausted',
+        'usage.ceiling.restored',
+        'usage.ceiling.stale',
+        'usage.settlements.ready',
+        'usage.catalog.changed',
+        'partner.wallet.low',
+        'partner.wallet.depleted',
+        'partner.wallet.restored',
     ];
+
+    /**
+     * Adds to the endpoint already registered for a server the events this
+     * version of the module handles. An endpoint connected by an earlier
+     * version would otherwise never receive them. Events the partner added
+     * elsewhere are kept. Fail-soft: the daily sync calls it and nothing
+     * else depends on it.
+     *
+     * @return array{ok:bool,added:list<string>}
+     */
+    public static function syncSubscription(int $serverId): array
+    {
+        $endpointId = self::getEndpointId($serverId);
+        if ($serverId <= 0 || $endpointId === '' || self::requiresReconnect($serverId)) {
+            return ['ok' => false, 'added' => []];
+        }
+        $client = self::client($serverId);
+        if ($client === null) {
+            return ['ok' => false, 'added' => []];
+        }
+        try {
+            $endpoint = $client->get('/webhook-endpoints/' . rawurlencode($endpointId));
+            $current = is_array($endpoint['events'] ?? null)
+                ? array_values(array_filter($endpoint['events'], 'is_string'))
+                : null;
+            if ($current === null) {
+                return ['ok' => false, 'added' => []];
+            }
+            $missing = array_values(array_diff(self::EVENTS, $current));
+            if ($missing === []) {
+                return ['ok' => true, 'added' => []];
+            }
+            $client->patch('/webhook-endpoints/' . rawurlencode($endpointId), [
+                'events' => array_values(array_unique(array_merge($current, $missing))),
+            ]);
+            return ['ok' => true, 'added' => $missing];
+        } catch (\Throwable) {
+            return ['ok' => false, 'added' => []];
+        }
+    }
 
     // ── leitura usada pelo webhook.php ──
 
@@ -377,6 +433,10 @@ final class WebhookConfig
                 'error' => I18n::t('viewmodels.webhookConfig.errors.serverNotConfiguredConnect'),
             ];
         }
+        // Reconnecting (for example after the WHMCS address changed) replaces
+        // the endpoint. The previous one is removed once the new one is
+        // saved, so BladeCP stops delivering to an address that fails.
+        $previousEndpointId = self::getEndpointId($serverId);
         try {
             $resp = $client->post('/webhook-endpoints', [
                 'url' => $url,
@@ -415,6 +475,11 @@ final class WebhookConfig
                     ? I18n::t('viewmodels.webhookConfig.errors.saveCompensated')
                     : I18n::t('viewmodels.webhookConfig.errors.saveUncompensated'),
             ];
+        }
+        if ($previousEndpointId !== '' && !hash_equals($previousEndpointId, $uuid)) {
+            // Best effort: the new endpoint is already active. A failure here
+            // leaves only the old, unused endpoint for the partner to remove.
+            self::deleteRemoteEndpoint($client, $previousEndpointId);
         }
         return ['ok' => true, 'error' => ''];
     }

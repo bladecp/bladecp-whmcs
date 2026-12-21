@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace WHMCS\Module\Server\Bladecp\Functions\Vibe;
 
 use WHMCS\Module\Server\Bladecp\Api\Client;
+use WHMCS\Module\Server\Bladecp\Helpers\AdminText;
+use WHMCS\Module\Server\Bladecp\Helpers\CommercialEntitlement;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
 use WHMCS\Module\Server\Bladecp\Helpers\ServiceProperties;
 use WHMCS\Module\Server\Bladecp\Helpers\VibeDeferredActivation;
@@ -27,6 +29,13 @@ final class UnsuspendAccount
 
     private static function execute(array $params): string
     {
+        // Reactivation delivers the plan again: it needs the same commercial
+        // right as the first delivery, whoever asks for it.
+        $entitlement = CommercialEntitlement::forService((int) ($params['serviceid'] ?? 0));
+        if (!$entitlement['allowed']) {
+            Logger::logCall('VibeUnsuspendAccountAwaitingPayment', ['externalServiceId' => (int) ($params['serviceid'] ?? 0)], ['reason' => $entitlement['reason']]);
+            return AdminText::t($entitlement['reason'] === CommercialEntitlement::UNVERIFIABLE ? 'entitlement.unverifiable' : 'entitlement.reactivation_awaiting_payment');
+        }
         $accountId = self::accountId($params);
         $client = Client::fromParams($params);
         $deferred = VibeDeferredActivation::deferredForService($params);

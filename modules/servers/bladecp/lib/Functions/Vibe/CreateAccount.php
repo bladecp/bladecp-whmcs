@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace WHMCS\Module\Server\Bladecp\Functions\Vibe;
 
 use WHMCS\Module\Server\Bladecp\Api\Client;
+use WHMCS\Module\Server\Bladecp\Helpers\AdminText;
+use WHMCS\Module\Server\Bladecp\Helpers\CommercialEntitlement;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
 use WHMCS\Module\Server\Bladecp\Helpers\ParamsMapper;
 use WHMCS\Module\Server\Bladecp\Helpers\ServiceProperties;
@@ -83,6 +85,16 @@ final class CreateAccount
         if ($native === null || $native['serviceId'] !== (int) $serviceId
             || in_array(strtolower($native['status']), ['cancelled', 'terminated', 'fraud'], true)) {
             return 'BladeCP: não foi possível confirmar o serviço Vibe antes da ativação.';
+        }
+        // WHMCS may call Create on order, before payment. Neither the order
+        // nor the status it is about to set proves payment, so a paid plan is
+        // delivered only on WHMCS evidence, before any remote call.
+        $entitlement = CommercialEntitlement::forService($native['serviceId']);
+        if (!$entitlement['allowed']) {
+            Logger::logCall('VibeCreateAccountAwaitingPayment', ['externalServiceId' => $serviceId], ['reason' => $entitlement['reason']]);
+            return AdminText::t($entitlement['reason'] === CommercialEntitlement::UNVERIFIABLE
+                ? 'entitlement.unverifiable'
+                : 'entitlement.awaiting_payment');
         }
         $existing = VibeDeferredActivation::externalAccount($client, $native['serviceId']);
         if ($existing === false) {

@@ -11,8 +11,10 @@ if (!defined('WHMCS')) {
 /**
  * Reconcilia a disponibilidade observada com a vitrine WHMCS.
  *
- * O único efeito em tabelas nativas é `tblproducts.hidden = 1` quando a
- * venda deixa de ser segura. Não há deleção e não há reexposição automática.
+ * O único efeito em tabelas nativas é `tblproducts.hidden` quando a venda
+ * deixa de ser segura. Não há deleção. A única reexposição automática desfaz
+ * uma ocultação feita por esta integração por confirmação expirada, quando
+ * uma observação nova e elegível chega.
  */
 final class CatalogAvailabilitySync
 {
@@ -184,9 +186,22 @@ final class CatalogAvailabilitySync
                 'checkedAt' => date(DATE_ATOM),
             ];
         }
+        $before = CatalogStateRepository::find($productId);
         $state = CatalogStateRepository::observe($productId, $planId, $availability, $serverId, $serverGroupId);
         $blocked = $state === null || !$state['effectiveSalesEligible'];
         $hidden = false;
+        if (
+            !$blocked
+            && $before !== null
+            && !$before['effectiveSalesEligible']
+            && $before['hiddenByBladecp']
+            && CatalogStateRepository::isSelfHealingReason($before['effectiveReason'])
+            && self::showProduct($productId)
+        ) {
+            // Undo only the hiding this module applied for the same expired
+            // confirmation that just healed.
+            CatalogStateRepository::markVisibleByModule($productId);
+        }
         if ($blocked) {
             CatalogStateRepository::closeSale(
                 $productId,
@@ -239,6 +254,21 @@ final class CatalogAvailabilitySync
             $closed++;
         }
         return $closed;
+    }
+
+    private static function showProduct(int $productId): bool
+    {
+        if ($productId <= 0 || !class_exists(\WHMCS\Database\Capsule::class)) {
+            return false;
+        }
+        try {
+            return \WHMCS\Database\Capsule::table('tblproducts')
+                ->where('id', $productId)
+                ->where('hidden', 1)
+                ->update(['hidden' => 0]) > 0;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private static function hideProduct(int $productId): bool

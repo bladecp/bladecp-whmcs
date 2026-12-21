@@ -11,22 +11,22 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/vers%C3%A3o-0.9.0--rc.11-4f46e5?style=flat-square&amp;labelColor=1e1b4b" alt="Versão 0.9.0-rc.11"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/vers%C3%A3o-0.9.0--rc.13-4f46e5?style=flat-square&amp;labelColor=1e1b4b" alt="Versão 0.9.0-rc.13"></a>
   <a href="#requisitos"><img src="https://img.shields.io/badge/PHP-8.1%2B-6366f1?style=flat-square&amp;labelColor=1e1b4b&amp;logo=php&amp;logoColor=white" alt="PHP 8.1 ou superior"></a>
   <a href="#requisitos"><img src="https://img.shields.io/badge/WHMCS-8.x%20%7C%209.x-4f46e5?style=flat-square&amp;labelColor=1e1b4b" alt="WHMCS 8.x e 9.x"></a>
   <a href="#requisitos"><img src="https://img.shields.io/badge/idiomas-EN%20%C2%B7%20PT--BR%20%C2%B7%20ES-7c3aed?style=flat-square&amp;labelColor=1e1b4b" alt="Inglês, português (Brasil) e espanhol"></a><br>
-  <a href="#qualidade"><img src="https://img.shields.io/badge/testes-1.092%20aprovados-8b5cf6?style=flat-square&amp;labelColor=1e1b4b" alt="1.092 verificações automatizadas aprovadas na candidata 0.9.0-rc.11"></a>
+  <a href="#qualidade"><img src="https://img.shields.io/badge/testes-1.272%20aprovados-8b5cf6?style=flat-square&amp;labelColor=1e1b4b" alt="1.272 verificações automatizadas aprovadas na candidata 0.9.0-rc.13"></a>
   <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/status-pr%C3%A9--release-6d28d9?style=flat-square&amp;labelColor=1e1b4b" alt="Pré-release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-4338ca?style=flat-square&amp;labelColor=1e1b4b" alt="Licença MIT"></a>
   <a href="https://github.com/bladecp/bladecp-whmcs/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/bladecp/bladecp-whmcs/ci.yml?branch=main&amp;style=flat-square&amp;labelColor=1e1b4b&amp;label=CI%20p%C3%BAblico" alt="Estado do CI público"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.11/bladecp-whmcs-0.9.0-rc.11.zip"><strong>Baixar BladeCP para WHMCS (.zip)</strong></a>
+  <a href="https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.13/bladecp-whmcs-0.9.0-rc.13.zip"><strong>Baixar BladeCP para WHMCS (.zip)</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/bladecp/bladecp-whmcs/releases/tag/v0.9.0-rc.11">Notas da versão</a>
+  <a href="https://github.com/bladecp/bladecp-whmcs/releases/tag/v0.9.0-rc.13">Notas da versão</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.11/SHA256SUMS">Checksum SHA-256</a>
+  <a href="https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.13/SHA256SUMS">Checksum SHA-256</a>
 </p>
 
 <p align="center">
@@ -43,7 +43,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Versão candidata `0.9.0-rc.11`.** Esta é uma pré-release para validação de
+> **Versão candidata `0.9.0-rc.13`.** Esta é uma pré-release para validação de
 > parceiros. Teste-a fora de produção antes de disponibilizá-la aos clientes.
 
 BladeCP para WHMCS é o módulo oficial e open source de provisionamento para
@@ -84,6 +84,7 @@ você vende antes de habilitar fluxos automáticos para clientes.
 - Provisione serviços Stack, Edge, Dedicated e Vibe elegíveis a partir de pedidos WHMCS.
 - Suspenda, reative, altere plano e encerre serviços por ações padrão do WHMCS quando a operação for suportada pelo produto escolhido.
 - Abra o painel BladeCP com single sign-on.
+- Abra o painel BladeCP de um serviço Stack ou Edge pela área administrativa do WHMCS, assinado pela chave da sua instalação, sem conta BladeCP para o administrador.
 - Exiba um painel de serviço com a marca BladeCP na área do cliente do WHMCS.
 - Sincronize uso do serviço para fluxos de cobrança do WHMCS.
 - Registre a intenção de cancelamento com as ações **Cancelar agora** e **Cancelar no fim do ciclo**.
@@ -175,20 +176,21 @@ serviços dele.
 
 ## Downloads e notas da versão
 
-**`0.9.0-rc.11`** é a versão candidata atual. Ela limita o pacote ao ambiente
-de produção da BladeCP, registra o cron do módulo como requisito de agendamento
-e passa o portão público de higiene para regras genéricas, conforme o
-[changelog](CHANGELOG.md). Toda release
+**`0.9.0-rc.13`** é a versão candidata atual. Ela só entrega um plano
+Vibe pago depois que o WHMCS registra o pagamento, lista os produtos pagos que
+ainda ativam antes do pagamento e abre o Painel BladeCP para administradores do
+WHMCS com um clique. Inclui GPU sob demanda e modelos de IA, pagos pelo uso com
+o crédito de cada cliente no WHMCS, conforme o [changelog](CHANGELOG.md). Toda release
 publicada disponibiliza o ZIP instalável e seu checksum SHA-256. Leia as notas
 da versão antes de atualizar.
 
 | Arquivo | Finalidade |
 | --- | --- |
-| [**bladecp-whmcs-0.9.0-rc.11.zip**](https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.11/bladecp-whmcs-0.9.0-rc.11.zip) | Pacote instalável, contendo somente `modules/` |
-| [**SHA256SUMS**](https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.11/SHA256SUMS) | Checksum para conferir a integridade do ZIP |
-| [**RELEASE_NOTES.md**](https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.11/RELEASE_NOTES.md) | Notas que acompanham este pacote |
+| [**bladecp-whmcs-0.9.0-rc.13.zip**](https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.13/bladecp-whmcs-0.9.0-rc.13.zip) | Pacote instalável, contendo somente `modules/` |
+| [**SHA256SUMS**](https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.13/SHA256SUMS) | Checksum para conferir a integridade do ZIP |
+| [**RELEASE_NOTES.md**](https://github.com/bladecp/bladecp-whmcs/releases/download/v0.9.0-rc.13/RELEASE_NOTES.md) | Notas que acompanham este pacote |
 
-Consulte a [página desta release](https://github.com/bladecp/bladecp-whmcs/releases/tag/v0.9.0-rc.11)
+Consulte a [página desta release](https://github.com/bladecp/bladecp-whmcs/releases/tag/v0.9.0-rc.13)
 ou [todas as releases do BladeCP para WHMCS](https://github.com/bladecp/bladecp-whmcs/releases).
 Os arquivos automáticos **Source code** do GitHub contêm o repositório; para
 instalar o módulo, use o ZIP indicado na tabela.
@@ -388,10 +390,10 @@ pública.
 
 ## Qualidade e validação
 
-A versão candidata `0.9.0-rc.11` foi validada pelos mantenedores com
-**1.092 verificações automatizadas**: 732 verificações determinísticas de
+A versão candidata `0.9.0-rc.13` foi validada pelos mantenedores com
+**1.272 verificações automatizadas**: 783 verificações determinísticas de
 mapeamento, roteamento, travas de venda, mascaramento de segredos, catálogo,
-webhooks e fluxos do Vibe, e 360 verificações de integração que exercitam
+webhooks e fluxos do Vibe, e 489 verificações de integração que exercitam
 hooks, atualizações de schema, setup criptografado, o transporte cURL e o
 endpoint público de webhook em um runtime WHMCS simulado, no PHP 8.2. O selo de
 testes representa essa execução.

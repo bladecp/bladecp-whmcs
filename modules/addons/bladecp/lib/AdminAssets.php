@@ -150,6 +150,9 @@ final class AdminAssets
 .bcp-cron-command code{flex:1 1 320px;min-width:0;padding:8px 10px;border:1px solid var(--bcp-line);border-radius:var(--bcp-r-sm);background:var(--bcp-soft);color:var(--bcp-ink);font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-all}
 .bcp-cron-activation{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .bcp-cron-activation form{margin:0}
+.bcp-billing-subtitle{margin:16px 0 6px;font-size:12.5px;font-weight:bold;color:var(--bcp-ink)}
+.bcp-billing-list{margin:6px 0 8px;padding-left:18px;font-size:12.5px;line-height:1.7}
+.bcp-billing-services{columns:3;column-gap:18px}
 .bcp-cron-activation .bcp-experience-help,.bcp-cron-alerts .bcp-experience-help,.bcp-review-settings .bcp-experience-help{flex:1 0 100%;margin:0}
 .bcp-cron-alerts,.bcp-review-settings{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px}
 .bcp-cron-alerts{margin-top:16px;padding-top:14px;border-top:1px solid var(--bcp-line)}

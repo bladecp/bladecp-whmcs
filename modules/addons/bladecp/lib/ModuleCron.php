@@ -11,6 +11,9 @@ use WHMCS\Module\Addon\Bladecp\FastDeploy\Commercial;
 use WHMCS\Module\Addon\Bladecp\FastDeploy\Expiry;
 use WHMCS\Module\Server\Bladecp\Helpers\FederationLogout;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
+use WHMCS\Module\Server\Bladecp\Usage\CeilingReporter;
+use WHMCS\Module\Server\Bladecp\Usage\SettlementRunner;
+use WHMCS\Module\Server\Bladecp\Usage\UsageStore;
 
 if (!defined('WHMCS')) {
     die('This file cannot be accessed directly');
@@ -36,11 +39,11 @@ final class ModuleCron
     public const DAILY_STALE_SECONDS = 129600;
     /** Local hour from which the daily work runs, once per day. */
     public const DAILY_HOUR = 3;
-    public const MINUTE_TASKS = ['federation_logout', 'vibe_welcome', 'billing_import', 'commercial'];
+    public const MINUTE_TASKS = ['federation_logout', 'vibe_welcome', 'billing_import', 'commercial', 'usage_ceilings', 'usage_settlements'];
     public const DAILY_TASK = 'daily';
 
     /** Seconds in which each task may start new work; a call already started completes. */
-    private const BUDGET = ['federation_logout' => 15, 'vibe_welcome' => 20, 'billing_import' => 25, 'commercial' => 25, 'daily' => 240];
+    private const BUDGET = ['federation_logout' => 15, 'vibe_welcome' => 20, 'billing_import' => 25, 'commercial' => 25, 'usage_ceilings' => 20, 'usage_settlements' => 25, 'daily' => 240];
     private const RESCUE_BUDGET = 8;
     private const HEARTBEAT = 'module_cron_heartbeat';
     private const DAILY_DATE = 'module_cron_daily_date';
@@ -173,6 +176,13 @@ final class ModuleCron
                 return ['servers' => count($import['servers'] ?? [])];
             },
             'commercial' => static fn (float $deadline): array => Expiry::run(null, false, $deadline),
+            // GPU and AI: the credit report (ceiling) and the hourly debits.
+            // Both take the same per-client lock inside, so a report never
+            // leaves between a removed credit and its confirmation.
+            'usage_ceilings' => static fn (float $deadline): array => UsageStore::ensure()
+                ? CeilingReporter::run($deadline) : ['servers' => 0],
+            'usage_settlements' => static fn (float $deadline): array => UsageStore::ensure()
+                ? SettlementRunner::run($deadline) : ['servers' => 0],
             self::DAILY_TASK => static fn (float $deadline): array => DailySync::run(),
         ];
     }

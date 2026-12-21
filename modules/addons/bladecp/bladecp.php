@@ -176,6 +176,19 @@ function bladecp_federation_clientarea(array $vars): array
     }
 }
 
+/**
+ * Admin area entry that opens the BladeCP Panel of a Stack or Edge service.
+ * The native WHMCS administrator session authorizes it, never a customer.
+ */
+function bladecp_panel_admin_access_clientarea(array $vars): array
+{
+    try { return \WHMCS\Module\Addon\Bladecp\PanelAdminAccess::render(); }
+    catch (\Throwable) {
+        try { if (function_exists('logActivity')) { logActivity('BladeCP Panel Admin SSO: route=unexpected_exception'); } } catch (\Throwable) { }
+        return \WHMCS\Module\Addon\Bladecp\PanelAdminAccess::failurePage();
+    }
+}
+
 /** Authenticated activation route for an existing paid Vibe Pro service. */
 function bladecp_vibe_service_identity_clientarea(array $vars): array
 {
@@ -195,6 +208,30 @@ function bladecp_vibe_service_identity_clientarea(array $vars): array
                 'serviceId' => 0,
                 'stripIdentityCallbackUrl' => false,
                 'partnerBrandLogoHtml' => \WHMCS\Module\Server\Bladecp\Ui\Brand::logo(32),
+            ],
+        ]);
+    }
+}
+
+/** Identity link of a GPU or AI service that waits for the customer. */
+function bladecp_usage_identity_clientarea(array $vars): array
+{
+    try {
+        return bladecp_client_copy_page(\WHMCS\Module\Addon\Bladecp\UsageIdentityClientArea::render($vars));
+    } catch (\Throwable) {
+        return bladecp_client_copy_page([
+            'pagetitle' => 'BladeCP',
+            'templatefile' => 'usage-identity',
+            'requirelogin' => true,
+            'forcessl' => true,
+            'vars' => [
+                'usageError' => \WHMCS\Module\Server\Bladecp\Helpers\ClientText::get('usage_link_failed'),
+                'identityRedirect' => '',
+                'redirectTo' => '',
+                'serviceId' => 0,
+                'stripIdentityCallbackUrl' => false,
+                'partnerBrandLogoHtml' => \WHMCS\Module\Server\Bladecp\Ui\Brand::logo(32),
+                'usageText' => ['title' => 'BladeCP', 'text' => '', 'button' => '', 'redirect' => '', 'ready' => '', 'open' => ''],
             ],
         ]);
     }
@@ -293,8 +330,18 @@ if (!function_exists('bladecp_ClientArea')) {
             return bladecp_federation_clientarea($params);
         }
         if ((string) ($_GET['m'] ?? '') === 'bladecp'
+            && (string) ($_GET['action'] ?? '') === 'panel-admin-access') {
+            return bladecp_panel_admin_access_clientarea($params);
+        }
+        if ((string) ($_GET['m'] ?? '') === 'bladecp'
             && (string) ($_GET['action'] ?? '') === 'vibe-service-identity') {
             return bladecp_vibe_service_identity_clientarea($params);
+        }
+        if ((string) ($_GET['m'] ?? '') === 'bladecp'
+            && ((string) ($_GET['action'] ?? '') === 'usage-identity'
+                || ((string) ($_GET['action'] ?? '') === 'vibe-identity-callback'
+                    && (($_SESSION['bladecp_usage_identity_context']['route'] ?? '') === 'usage-identity')))) {
+            return bladecp_usage_identity_clientarea($params);
         }
         if ((string) ($_GET['m'] ?? '') === 'bladecp'
             && (string) ($_GET['action'] ?? '') === 'vibe-identity-callback'
@@ -351,4 +398,6 @@ function bladecp_install_schemas(): void
     // Ledger persistente: processing, processed, failed e ignored.
     WebhookEventStore::installSchema();
     \WHMCS\Module\Addon\Bladecp\FastDeploy\BillingStore::installSchema();
+    // GPU and AI: local services, accounts and the debit ledger.
+    \WHMCS\Module\Server\Bladecp\Usage\UsageStore::installSchema();
 }

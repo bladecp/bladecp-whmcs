@@ -57,7 +57,7 @@ final class SaleGuard
         try {
             $product = \WHMCS\Database\Capsule::table('tblproducts')
                 ->where('id', $productId)
-                ->first(['servertype', 'configoption2', 'hidden']);
+                ->first(['servertype', 'configoption1', 'configoption2', 'hidden']);
         } catch (\Throwable) {
             return null;
         }
@@ -71,6 +71,11 @@ final class SaleGuard
                 false,
                 null
             );
+        }
+        // GPU and AI have no plan: their own guards decide.
+        $type = strtolower(trim((string) ($product->configoption1 ?? '')));
+        if (ProductType::isUsage($type)) {
+            return \WHMCS\Module\Server\Bladecp\Usage\UsageSaleGuard::checkProduct($productId, $type);
         }
 
         $planId = trim((string) ($product->configoption2 ?? ''));
@@ -86,7 +91,9 @@ final class SaleGuard
                 $local['availability']
             );
         }
-        $client = ServerConfig::client();
+        // The product's own account decides, not the one selected in the
+        // administration: a WHMCS may hold several BladeCP accounts.
+        $client = ServerConfig::clientForProductId($productId);
         if ($client === null) {
             return self::blocked('availability_unknown', 'Não foi possível confirmar a disponibilidade deste produto BladeCP agora.', true, null);
         }

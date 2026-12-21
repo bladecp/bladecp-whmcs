@@ -88,7 +88,7 @@ return [
     'setup.server.useSelected' => 'Usar este servidor',
     'setup.product.existsBefore' => 'Já existe um produto de teste BladeCP.',
     'setup.product.createBefore' => 'Cria um produto',
-    'setup.product.createAfter' => 'em um grupo oculto, gratuito (R$0), já ligado ao módulo e ao seu servidor, pronto para um pedido de teste sem afetar seu catálogo nem cobrar nada. Você finaliza escolhendo o plano na aba Module Settings do produto.',
+    'setup.product.createAfter' => 'em um grupo oculto, gratuito (R$0), já ligado ao módulo e ao seu servidor, pronto para um pedido de teste sem afetar seu catálogo nem cobrar nada. O servidor só é criado quando você aceita o pedido no WHMCS. Você finaliza escolhendo o plano na aba Module Settings do produto.',
     'setup.product.createAction' => 'Criar produto de teste',
     'setup.product.title' => 'Produto de teste',
     'setup.product.subtitle' => 'Opcional, um Stack pronto para testar.',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WHMCS\Module\Server\Bladecp\Ui;
 
 use WHMCS\Module\Server\Bladecp\Api\Catalog;
+use WHMCS\Module\Server\Bladecp\Helpers\ChoiceLabels;
 use WHMCS\Module\Server\Bladecp\Helpers\ComboResolver;
 use WHMCS\Module\Server\Bladecp\Helpers\ComponentRef;
 use WHMCS\Module\Server\Bladecp\Helpers\ServerConfig;
@@ -20,8 +21,8 @@ if (!defined('WHMCS')) {
  * substituímos markup. Só injetamos um `<script>`/`<style>` via
  * `ClientAreaFooterOutput` que, ao escolher um combo (radio, 1ª
  * opção), preenche e TRAVA os selects de categoria com os
- * componentes/versões do combo (visual "definido pelo combo"); "—
- * Nenhum —" reabilita; Location segue livre. Um combo ativo
+ * componentes/versões do combo (visual "definido pelo combo"); o combo
+ * "Custom" (ChoiceLabels) reabilita; Location segue livre. Um combo ativo
  * (`_CreateAccount`): combo ativo SOBREPÕE a escolha manual na
  * provisão → travar = honesto (não mente o que será provisionado).
  *
@@ -47,8 +48,6 @@ final class OrderFormSkin
     private const GROUP_NAME = 'BladeCP';
     private const COMBO_OPTION = 'Combo';
     private const LOCATION_OPTION = 'Location';
-    private const COMBO_NONE = '— Nenhum —';
-    private const COMPONENT_NONE = '— não incluir —';
 
     /** Só no cart/checkout (onde o order form vive). */
     public static function onCart(): bool
@@ -73,9 +72,14 @@ final class OrderFormSkin
         }
         self::$hookRegistered = true;
 
+        // The BladeCP choices in the customer's language on the cart pages.
+        add_hook('ClientAreaPageCart', 1, static function ($vars): array {
+            return ChoiceDisplay::cartVars(is_array($vars) ? $vars : []);
+        });
         add_hook('ClientAreaFooterOutput', 1, static function ($vars): string {
             try {
                 return self::clientFooterOutput()
+                    . ChoiceDisplay::footerOutput(is_array($vars) ? $vars : [])
                     . \WHMCS\Module\Server\Bladecp\Helpers\VibeSsoLoading::footerOutput()
                     . \WHMCS\Module\Server\Bladecp\Helpers\VibeFreeResume::footerOutput(
                         is_array($vars) ? $vars : []
@@ -138,9 +142,9 @@ final class OrderFormSkin
         $comboId = 0;
         $locId = 0;
         $catByName = [];   // categoria (nome da opção) => optId
-        $catNoneSub = [];  // optId => subId "— não incluir —"
+        $catNoneSub = [];  // optId => subId of "Don't include"
         $comboNoneSubId = 0;
-        $comboSubs = [];   // subId => nome do combo (inclui o "Nenhum")
+        $comboSubs = [];   // subId => nome do combo (inclui o "Custom")
         // subId por (optId,label) p/ resolver alvo do combo.
         $subByOpt = [];    // optId => [label => subId]
 
@@ -163,7 +167,7 @@ final class OrderFormSkin
                 $comboId = $oid;
                 foreach ($subs as $label => $sid) {
                     $comboSubs[$sid] = $label;
-                    if ($label === self::COMBO_NONE) {
+                    if (ChoiceLabels::isComboCustom($label)) {
                         $comboNoneSubId = $sid;
                     }
                 }
@@ -171,7 +175,13 @@ final class OrderFormSkin
                 $locId = $oid;
             } else {
                 $catByName[$oname] = $oid;
-                $catNoneSub[$oid] = $subs[self::COMPONENT_NONE] ?? 0;
+                $catNoneSub[$oid] = 0;
+                foreach ($subs as $label => $sid) {
+                    if (ChoiceLabels::isComponentNone($label)) {
+                        $catNoneSub[$oid] = $sid;
+                        break;
+                    }
+                }
             }
         }
 
@@ -213,7 +223,7 @@ final class OrderFormSkin
         }
 
         // map[comboNome][catOptId] = subId (alvo no select). Categoria
-        // não coberta → subId do "— não incluir —" daquela categoria.
+        // não coberta → subId do "Don't include" daquela categoria.
         $map = [];
         foreach ($combos as $cname => $tokens) {
             $row = [];

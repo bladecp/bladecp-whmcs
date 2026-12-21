@@ -46,7 +46,19 @@ final class IdentityHandoff
         $contextHash = self::contextHash($context);
 
         try {
-            $response = $client->issueVibeIdentityLinkIntent(
+            $response = isset($context['usageCapability']) ? (new \WHMCS\Module\Server\Bladecp\Api\UsageApi($client))->issueIdentityLinkIntent([
+                'provider' => 'whmcs',
+                'externalUserSubject' => 'whmcs-user:' . $context['userId'],
+                'externalClientAccountId' => 'whmcs-client:' . $context['clientId'],
+                'externalServiceId' => $context['serviceId'],
+                'product' => 'usage',
+                'capability' => $context['usageCapability'],
+                'currency' => $context['usageCurrency'],
+                'partnerAuthAt' => $context['partnerAuthAt'],
+                'proof' => ['codeChallenge' => self::codeChallenge($verifier), 'codeChallengeMethod' => 'S256', 'stateHash' => $stateHash],
+                'audience' => 'bladecp-vibe',
+                'returnTarget' => 'whmcs-vibe-free',
+            ], 'whmcs-' . $context['serviceId'] . '-usage-link-' . substr($stateHash, 0, 16)) : $client->issueVibeIdentityLinkIntent(
                 'whmcs-user:' . $context['userId'],
                 'whmcs-client:' . $context['clientId'],
                 $context['serviceId'],
@@ -93,16 +105,24 @@ final class IdentityHandoff
             return self::error('callback_invalid');
         }
 
+        $exchangeKey = self::idempotencyKey(
+            'exchange',
+            hash('sha256', $pending['intentId'] . "\n" . $pending['authorizationCode'])
+        );
         try {
-            $response = $client->exchangeVibeIdentityLinkIntent(
-                $pending['intentId'],
-                $pending['authorizationCode'],
-                $pending['codeVerifier'],
-                self::idempotencyKey(
-                    'exchange',
-                    hash('sha256', $pending['intentId'] . "\n" . $pending['authorizationCode'])
+            $response = isset($context['usageCapability'])
+                ? (new \WHMCS\Module\Server\Bladecp\Api\UsageApi($client))->exchangeIdentityLinkIntent(
+                    $pending['intentId'],
+                    $pending['authorizationCode'],
+                    $pending['codeVerifier'],
+                    $exchangeKey
                 )
-            );
+                : $client->exchangeVibeIdentityLinkIntent(
+                    $pending['intentId'],
+                    $pending['authorizationCode'],
+                    $pending['codeVerifier'],
+                    $exchangeKey
+                );
         } catch (\Throwable $error) {
             return self::requestError($error);
         }
@@ -258,6 +278,29 @@ final class IdentityHandoff
         $serviceId = self::positiveId($context['serviceId'] ?? null);
         $planUuid = trim((string) ($context['partnerPlanUuid'] ?? ''));
         $assertionAt = trim((string) ($context['partnerAuthAt'] ?? ''));
+        // GPU and AI products link the same identity without a plan: the
+        // usage capability and currency take the plan's place.
+        $capability = strtolower(trim((string) ($context['usageCapability'] ?? '')));
+        $currency = strtoupper(trim((string) ($context['usageCurrency'] ?? '')));
+        if ($capability !== '') {
+            if ($userId === null || $clientId === null || $serviceId === null
+                || !in_array($capability, ['gpu', 'ai'], true)
+                || !in_array($currency, ['BRL', 'USD', 'EUR'], true)
+                || !self::assertionAt($assertionAt)) {
+                return null;
+            }
+            $normalized = [
+                'userId' => $userId,
+                'clientId' => $clientId,
+                'serviceId' => $serviceId,
+                'partnerPlanUuid' => 'usage:' . $capability,
+                'usageCapability' => $capability,
+                'usageCurrency' => $currency,
+                'partnerAuthAt' => $assertionAt,
+            ];
+            $normalized['contextHash'] = self::contextHash($normalized);
+            return $normalized;
+        }
         if ($userId === null || $clientId === null || $serviceId === null
             || !self::planUuid($planUuid) || !self::assertionAt($assertionAt)) {
             return null;
@@ -493,7 +536,8 @@ final class IdentityHandoff
     /** @param array<string,mixed> $response */
     private static function readyResult(array $response): array
     {
-        $accountId = trim((string) ($response['accountId'] ?? ''));
+        // Usage intents answer with the usage account in place of the Vibe account.
+        $accountId = trim((string) ($response['accountId'] ?? $response['usageAccountUuid'] ?? ''));
         $bindingVersion = filter_var(
             $response['bindingVersion'] ?? null,
             FILTER_VALIDATE_INT,

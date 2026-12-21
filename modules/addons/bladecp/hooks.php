@@ -70,8 +70,39 @@ if (function_exists('add_hook')) {
     if (method_exists(\WHMCS\Module\Addon\Bladecp\WordPress\ClientArea::class, 'registerHook')) {
         \WHMCS\Module\Addon\Bladecp\WordPress\ClientArea::registerHook();
     }
+    // A paid Vibe plan is refused before payment and stays Pending. A product
+    // set up on order is not created again by WHMCS on payment, so the paid
+    // invoice delivers it here.
+    add_hook('InvoicePaid', 1, static function ($vars): void {
+        try {
+            \WHMCS\Module\Addon\Bladecp\VibePaidActivation::onInvoicePaid(is_array($vars) ? (int) ($vars['invoiceid'] ?? 0) : 0);
+        } catch (\Throwable) { }
+    });
     add_hook('InvoicePaid', 2, static function (): void {
         try { \WHMCS\Module\Addon\Bladecp\FastDeploy\Expiry::run(); } catch (\Throwable) { }
+    });
+    // GPU and AI: the customer's credit is the ceiling of the usage account.
+    // A paid invoice (Add Funds included) or a payment changes it, so it is
+    // reported at once; the module cron reports what these hooks miss.
+    add_hook('InvoicePaid', 3, static function ($vars): void {
+        try {
+            $invoiceId = is_array($vars) ? (int) ($vars['invoiceid'] ?? 0) : 0;
+            $clientId = $invoiceId > 0 ? (int) \WHMCS\Database\Capsule::table('tblinvoices')->where('id', $invoiceId)->value('userid') : 0;
+            if ($clientId > 0) {
+                \WHMCS\Module\Server\Bladecp\Usage\CeilingReporter::reportClient($clientId, 'invoice_paid');
+            }
+        } catch (\Throwable) { }
+    });
+    add_hook('AddTransaction', 1, static function ($vars): void {
+        try {
+            $clientId = is_array($vars) ? (int) ($vars['userid'] ?? 0) : 0;
+            if ($clientId <= 0 && is_array($vars) && (int) ($vars['invoiceid'] ?? 0) > 0) {
+                $clientId = (int) \WHMCS\Database\Capsule::table('tblinvoices')->where('id', (int) $vars['invoiceid'])->value('userid');
+            }
+            if ($clientId > 0) {
+                \WHMCS\Module\Server\Bladecp\Usage\CeilingReporter::reportClient($clientId, 'add_transaction');
+            }
+        } catch (\Throwable) { }
     });
 
     add_hook('DailyCronJob', 1, static function ($vars): void {

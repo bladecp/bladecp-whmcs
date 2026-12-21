@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WHMCS\Module\Server\Bladecp\Functions\Vibe;
 
 use WHMCS\Module\Server\Bladecp\Api\Client;
+use WHMCS\Module\Server\Bladecp\Helpers\CommercialEntitlement;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
 use WHMCS\Module\Server\Bladecp\Helpers\ServiceProperties;
 use WHMCS\Module\Server\Bladecp\Helpers\VibeSsoDestination;
@@ -40,6 +41,12 @@ final class ServiceSingleSignOn
                 $launchToken = self::launchToken($params['launchToken'] ?? null);
                 if ($launchToken !== null) { $url .= '&launchToken=' . rawurlencode($launchToken); }
                 return ['success' => true, 'redirectTo' => $url];
+            }
+
+            // An Active status is not proof of payment: WHMCS can set it on
+            // order. A paid plan opens only for an entitled service.
+            if (!CommercialEntitlement::allows($serviceId)) {
+                return ['success' => false, 'errorMsg' => ClientText::get('sso_vibe_payment_pending', [], null, $params)];
             }
 
             if ((class_exists(\WHMCS\Module\Addon\Bladecp\IdentityHandoff::class)

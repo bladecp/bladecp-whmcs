@@ -51,7 +51,7 @@ final class AdminPanel
         $ptype = (string) ($co['BladeCP Product Type'] ?? '—');
         $plan = (string) ($co['BladeCP Plan'] ?? '');
         $loc = (string) ($co['Location'] ?? '');
-        $comps = trim((string) ($co['BladeCP Components'] ?? ''));
+        $comps = trim((string) (($params['configoption3'] ?? '') !== '' ? $params['configoption3'] : ($co['BladeCP Components'] ?? '')));
 
         // Contagens do catálogo (cache 1h) — fail-soft.
         $plansN = self::count(static fn () => Loaders::plans());

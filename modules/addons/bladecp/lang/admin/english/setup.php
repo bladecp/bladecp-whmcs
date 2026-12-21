@@ -88,7 +88,7 @@ return [
     'setup.server.useSelected' => 'Use this server',
     'setup.product.existsBefore' => 'A BladeCP test product already exists.',
     'setup.product.createBefore' => 'Creates a',
-    'setup.product.createAfter' => 'product in a hidden group, free of charge ($0), already linked to the module and your server, ready for a test order without affecting your catalog or charging anything. Finish by choosing the plan in the product Module Settings tab.',
+    'setup.product.createAfter' => 'product in a hidden group, free of charge ($0), already linked to the module and your server, ready for a test order without affecting your catalog or charging anything. The server is created only when you accept the order in WHMCS. Finish by choosing the plan in the product Module Settings tab.',
     'setup.product.createAction' => 'Create test product',
     'setup.product.title' => 'Test product',
     'setup.product.subtitle' => 'Optional, a Stack ready for testing.',

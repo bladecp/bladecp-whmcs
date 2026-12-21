@@ -11,6 +11,9 @@ if (!defined('WHMCS')) { die('This file cannot be accessed directly'); }
 final class FederationConfig
 {
     private const SUPPORT_EPOCH = 'bladecp_support_session_epoch';
+    public const SUPPORT_TYPE = 'bladecp-whmcs-support+jwt';
+    public const SUPPORT_AUDIENCE = 'bladecp-support-v1';
+    public const PANEL_ACCESS_PROTOCOL = 'whmcs-panel-access-v1';
     public static function forServer(int $serverId): ?array
     {
         if ($serverId <= 0) { return null; }
@@ -111,9 +114,27 @@ final class FederationConfig
         if (array_key_exists('replaceSessionId', $claims)) { $allowed[] = 'replaceSessionId'; }
         if (count($claims) !== count($allowed) || array_diff(array_keys($claims), $allowed) !== []) { throw new \RuntimeException('invalid_assertion'); }
         $now = time();
-        $payload = $claims + ['iss' => $config['issuer'], 'installationId' => $config['installationId'], 'aud' => 'bladecp-support-v1',
+        $payload = $claims + ['iss' => $config['issuer'], 'installationId' => $config['installationId'], 'aud' => self::SUPPORT_AUDIENCE,
             'iat' => $now, 'exp' => $now + 60, 'jti' => self::nonce(), 'protocol' => 'whmcs-support-v1'];
-        return self::sign($config, ['alg' => 'RS256', 'typ' => 'bladecp-whmcs-support+jwt', 'kid' => $config['keyId']], $payload);
+        return self::sign($config, ['alg' => 'RS256', 'typ' => self::SUPPORT_TYPE, 'kid' => $config['keyId']], $payload);
+    }
+
+    /**
+     * Assertion for opening the BladeCP Panel of one service from the WHMCS
+     * admin area. Same key, revision and envelope as the support assertion,
+     * with its own protocol value so neither proof is accepted for the other.
+     */
+    public static function panelAccessAssertion(int $serverId, array $claims): string
+    {
+        $config = self::forServer($serverId);
+        if ($config === null || ($config['enabled'] ?? false) !== true) { throw new \RuntimeException('federation_unavailable'); }
+        $allowed = ['sessionFingerprint', 'externalAdminSubject', 'operatorName', 'externalClientAccountId', 'externalServiceId', 'accessKind', 'provisionUuid'];
+        if (count($claims) !== count($allowed) || array_diff(array_keys($claims), $allowed) !== []
+            || ($claims['accessKind'] ?? null) !== 'native_admin') { throw new \RuntimeException('invalid_assertion'); }
+        $now = time();
+        $payload = $claims + ['iss' => $config['issuer'], 'installationId' => $config['installationId'], 'aud' => self::SUPPORT_AUDIENCE,
+            'iat' => $now, 'exp' => $now + 60, 'jti' => self::nonce(), 'protocol' => self::PANEL_ACCESS_PROTOCOL];
+        return self::sign($config, ['alg' => 'RS256', 'typ' => self::SUPPORT_TYPE, 'kid' => $config['keyId']], $payload);
     }
 
     public static function nonce(): string { return self::encode(random_bytes(32)); }

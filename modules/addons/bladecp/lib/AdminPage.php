@@ -1168,7 +1168,7 @@ final class AdminPage
     // ── Importação opcional de preços, com diff e sem sincronização automática ──
 
     /** @return array<int,array{code:string,curId:int,cur:array}> */
-    private static function matchedCurrencies(int $planId): array
+    private static function matchedCurrencies(int $planId, int $productId): array
     {
         $whmcs = Pricing::currencies();
         $byCode = [];
@@ -1176,7 +1176,7 @@ final class AdminPage
             $byCode[$code] = $id;
         }
         $out = [];
-        foreach (Pricing::planCurrencies($planId) as $cur) {
+        foreach (Pricing::planCurrencies($planId, $productId) as $cur) {
             if (!is_array($cur)) {
                 continue;
             }
@@ -1206,7 +1206,7 @@ final class AdminPage
         if ($planId === null) {
             return self::card($h, '<p class="bcp-row-v">' . self::e(I18n::t('admin.pricing.configure_plan_before_import')) . '</p>' . $back);
         }
-        $matched = self::matchedCurrencies($planId);
+        $matched = self::matchedCurrencies($planId, $pid);
         if ($matched === []) {
             return self::card($h, '<p class="bcp-row-v">' . self::e(I18n::t('admin.pricing.unavailable')) . '</p>' . $back);
         }
@@ -1265,7 +1265,7 @@ final class AdminPage
         if ($planId === null) {
             return;
         }
-        foreach (self::matchedCurrencies($planId) as $m) {
+        foreach (self::matchedCurrencies($planId, $pid) as $m) {
             $sug = PriceMap::suggested($m['cur']);
             Pricing::apply(
                 $pid,
@@ -1396,7 +1396,7 @@ final class AdminPage
                 continue;
             }
             $cat = $planCat[(string) $planId] ?? ['group' => I18n::t('admin.prices.other'), 'order' => 9998];
-            $matched = self::matchedCurrencies($planId);
+            $matched = self::matchedCurrencies($planId, $pid);
             if ($matched === []) {
                 $emit($cat, '<tr><td>' . $nameCell . '</td><td>#'
                     . $planId . '</td><td colspan="' . $nCyc . '" '
@@ -1667,7 +1667,10 @@ final class AdminPage
         } elseif (isset($_GET['removed'])) {
             $banner = '<div class="bcp-badge is-warn">' . self::e(I18n::t('admin.options.removed')) . '</div>';
         }
-        $miss = OptionGroups::currenciesMissingPricing();
+        $miss = OptionGroups::currenciesMissingPricing(array_map(
+            static fn ($group): string => is_array($group) ? (string) ($group['uuid'] ?? '') : '',
+            $groups
+        ));
         if ($miss !== []) {
             $banner .= '<div class="bcp-badge is-err">' . self::e(I18n::t('admin.options.missing_prices', ['count' => count($miss), 'currencies' => implode(', ', $miss)])) . '</div>';
         }
@@ -1809,7 +1812,8 @@ final class AdminPage
             if (!class_exists(ServerConfig::class)) {
                 return [[], false];
             }
-            $client = ServerConfig::client();
+            // A product reads the catalog of its own account.
+            $client = $pid > 0 ? ServerConfig::clientForProductId($pid) : ServerConfig::client();
             if ($client === null) {
                 return [[], false];
             }
@@ -2075,6 +2079,9 @@ final class AdminPage
         if (str_starts_with($action, 'module-cron-')) {
             return self::redirect($base . '&action=diagnostics' . Admin\ModuleCronView::handle($action) . '#bcp-module-cron');
         }
+        if (str_starts_with($action, 'billing-safety-')) {
+            return self::redirect($base . '&action=diagnostics' . Admin\BillingSafetyView::handle($action) . '#bcp-billing-safety');
+        }
         if (str_starts_with($action, 'migration-review-')) {
             return self::redirect($base . '&action=migration-review' . Admin\MigrationReviewView::handle($action));
         }
@@ -2212,6 +2219,9 @@ final class AdminPage
             $to = $base . '&action=prices&synced=' . count($ids);
             return self::redirect($to);
         } elseif ($action === 'orderform-apply') {
+            // The Location of each plan needs a price in every currency to
+            // show on the order form; it does not depend on the catalog.
+            LocationOptions::ensurePricingForAllPlans();
             [$catalog, $catOk] = self::catalog(true);
             if (!$catOk || $catalog === []) {
                 // Applying an empty catalog would hide every choice.

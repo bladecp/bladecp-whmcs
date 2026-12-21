@@ -44,7 +44,7 @@ final class CartGuard
             }
 
             $product = \WHMCS\Database\Capsule::table('tblproducts')
-                ->select(['id', 'servertype'])
+                ->select(['id', 'servertype', 'configoption1', 'hidden'])
                 ->where('id', $productId)
                 ->first();
 
@@ -52,6 +52,16 @@ final class CartGuard
                 return self::$resultCache[$productId] = null;
             }
             $isBladecp = true;
+
+            // GPU and AI: the customer gets the precise reason (currency,
+            // one service per type) instead of the generic message.
+            $type = strtolower(trim((string) ($product->configoption1 ?? '')));
+            if (ProductType::isUsage($type)) {
+                if ((int) ($product->hidden ?? 0) === 1) {
+                    return self::$resultCache[$productId] = ClientText::get('cart_unavailable');
+                }
+                return self::$resultCache[$productId] = \WHMCS\Module\Server\Bladecp\Usage\UsageSaleGuard::cartError($productId, $type);
+            }
 
             if (!class_exists(SaleGuard::class) || !method_exists(SaleGuard::class, 'checkProductId')) {
                 return self::$resultCache[$productId] = ClientText::get('cart_unavailable');

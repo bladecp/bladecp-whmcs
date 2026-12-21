@@ -52,6 +52,10 @@ final class VibeContextRecoveryService
                 || strtolower(trim((string) ($product->configoption1 ?? ''))) !== 'vibe') {
                 return null;
             }
+            // Recovery reopens access, so it asks the same commercial decision.
+            if (!CommercialEntitlement::allows($serviceId)) {
+                return null;
+            }
             $serviceClient = ServerConfig::clientForServerId($serverId);
             if ($serviceClient === null || !hash_equals($serverClient->baseUrl(), $serviceClient->baseUrl())) {
                 return null;

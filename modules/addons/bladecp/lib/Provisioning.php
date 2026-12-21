@@ -96,7 +96,9 @@ final class Provisioning
                     'servertype' => 'bladecp',
                     'servergroup' => $serverGroupId,
                     'configoption1' => 'stack-container',
-                    'autosetup' => 'order',
+                    // Free and still orderable by its direct link, even in a
+                    // hidden group: only an accepted order creates a server.
+                    'autosetup' => 'on',
                 ], $cols));
 
             CatalogSlugs::healProduct($pid, self::starterProductName($serverId));
@@ -207,7 +209,7 @@ final class Provisioning
             : self::PRODUCT_GROUP_NAME . ' #' . max(0, $serverId);
     }
 
-    private static function resolvedServerId(?int $serverId): ?int
+    private static function resolvedServerId(?int $serverId = null): ?int
     {
         if ($serverId !== null && $serverId > 0) {
             return $serverId;

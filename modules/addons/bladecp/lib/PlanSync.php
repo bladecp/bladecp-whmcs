@@ -466,13 +466,13 @@ final class PlanSync
                 'description' => (string) ($plan['desc'] ?? ''),
                 'hidden' => 0,
                 'showdomainoptions' => self::requiresDomain($plan) ? 1 : 0,
-                'paytype' => self::isFreeVibePlan($plan) ? 'free' : 'recurring',
+                'paytype' => self::payType($plan),
                 'servertype' => 'bladecp',
                 'servergroup' => $scope['serverGroupId'],
                 'configoption1' => (string) ($plan['type'] ?? ''),
                 'configoption2' => $planId,
                 'configoption4' => self::isVibe($plan) ? (string) ($plan['vibePlanTier'] ?? 'unknown') : '',
-                'autosetup' => 'order',
+                'autosetup' => self::autoSetup($plan),
                 'order' => ctype_digit($planId) ? (int) $planId : 0,
             ], $cols));
         if ($pid <= 0) {
@@ -521,14 +521,48 @@ final class PlanSync
             return;
         }
         $updates = ['configoption4' => $tier];
+        $columns = array_flip($schema->getColumnListing('tblproducts'));
+        $waitsForPayment = false;
         if ($tier === VibePlanTier::FREE) {
             $updates['paytype'] = 'free';
             $updates['autosetup'] = 'order';
+        } elseif (isset($columns['autosetup']) && strtolower(trim((string) \WHMCS\Database\Capsule::table('tblproducts')
+            ->where('id', $productId)->value('autosetup'))) === 'order') {
+            // Products imported before paid plans waited for payment kept
+            // "on order". A paid plan is set up after its first payment. A
+            // manual setting (on acceptance, or never) is stricter and kept.
+            // The previous setting is kept for the Diagnostics revert.
+            BillingSafety::remember($productId, 'order');
+            $updates['autosetup'] = 'payment';
+            $waitsForPayment = true;
         }
-        $columns = array_flip($schema->getColumnListing('tblproducts'));
         \WHMCS\Database\Capsule::table('tblproducts')
             ->where('id', $productId)
             ->update(array_intersect_key($updates, $columns));
+        if ($waitsForPayment && function_exists('logActivity')) {
+            try {
+                logActivity('BladeCP catalog: paid Vibe product #' . $productId . ' now sets up after the first payment (it was set up on order).');
+            } catch (\Throwable) {
+                // The catalog change stands without the activity log.
+            }
+        }
+    }
+
+    /** @param array<string,mixed> $plan */
+    public static function payType(array $plan): string
+    {
+        return self::isFreeVibePlan($plan) ? 'free' : 'recurring';
+    }
+
+    /**
+     * A paid product is delivered only after its first payment. Only a free
+     * product is set up as soon as the order is placed.
+     *
+     * @param array<string,mixed> $plan
+     */
+    public static function autoSetup(array $plan): string
+    {
+        return self::payType($plan) === 'free' ? 'order' : 'payment';
     }
 
     /** @param array<string,mixed> $plan */

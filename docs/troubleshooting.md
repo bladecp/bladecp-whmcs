@@ -56,6 +56,17 @@ channel availability enabled, that the product type is `vibe`, and that the
 server API key has the required Vibe scopes. The module does not send provider
 AI credentials, so configure those through the BladeCP partner workflow.
 
+## A paid Vibe service stays pending
+
+A paid Vibe plan waits for the invoice of its order. Create reports that the
+plan is delivered after payment, and the client area says the plan opens after
+the invoice is paid. Check the order and its invoice: once the invoice is
+paid, the module creates the service. If the order was paid outside WHMCS,
+record the payment on the invoice. If delivery without payment is intended,
+use **Authorize without payment** on the service and run **Create** again.
+The **Billing safety** section of the Diagnostics tab counts the active paid
+Vibe services without a confirmed payment and links to each one.
+
 ## Federated sign-in cannot continue
 
 Check the selected server, public installation registration, key revision and
@@ -68,6 +79,19 @@ account identifier from another service. Complete the requested ownership
 verification instead. A disabled installation, revoked session or suspended
 service must be corrected by its authorized administrator, not bypassed by
 falling back to an older sign-in flow.
+
+## The Panel does not open from the admin area
+
+The new tab names the cause. A missing permission requires an active
+administrator allowed to view client services and perform module commands.
+A missing installation key is generated, registered and enabled under
+**Automatic Vibe access** in **Addons > BladeCP > Configuration**, for the
+server of the service. When BladeCP does not accept the signature, check that
+the service belongs to your partner account and that the key registered with
+BladeCP is the current one; after a key rotation, register and enable the new
+key again. An expired page or a closed administrator session only needs a new
+click on the service page. Never copy the Panel code or the signed proof into
+another window or message.
 
 ## Get help
 

@@ -14,6 +14,7 @@ use WHMCS\Module\Server\Bladecp\Helpers\ComponentRef;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
 use WHMCS\Module\Server\Bladecp\Helpers\OptionsMapper;
 use WHMCS\Module\Server\Bladecp\Helpers\ParamsMapper;
+use WHMCS\Module\Server\Bladecp\Helpers\PaidService;
 use WHMCS\Module\Server\Bladecp\Helpers\ProvisionPreflight;
 use WHMCS\Module\Server\Bladecp\Helpers\SelectionRules;
 use WHMCS\Module\Server\Bladecp\Helpers\ServiceProperties;
@@ -41,7 +42,7 @@ final class CreateAccount
         // avulsos) é DESCARTADA. Precedência: combo escolhido pelo
         // cliente no formulário > combo atribuído ao produto.
         $comboName = trim((string) ($opts['Combo'] ?? ''));
-        $activeCombo = $comboName !== '' && $comboName !== '— Nenhum —'
+        $activeCombo = $comboName !== '' && !\WHMCS\Module\Server\Bladecp\Helpers\ChoiceLabels::isComboCustom($comboName)
             ? ComboResolver::slugsForComboName($comboName)
             : [];
         if ($activeCombo === []) {
@@ -216,7 +217,8 @@ final class CreateAccount
         $preflight = ProvisionPreflight::check(
             $client,
             (int) $planId,
-            (int) ($params['pid'] ?? 0)
+            (int) ($params['pid'] ?? 0),
+            PaidService::isPaid((int) ($params['serviceid'] ?? 0))
         );
         if (!$preflight['allowed']) {
             return $preflight['message'];

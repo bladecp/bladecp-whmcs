@@ -171,8 +171,13 @@ final class WhmcsSupportFlow
             try { $valid = function_exists('check_token') && check_token('WHMCS.default') !== false; } catch (\Throwable) { }
             $result = $allowed && $valid ? self::begin((int) $serviceId, $launchToken, true) : self::error();
         }
-        $page = self::page((string) ($result['authorizeUrl'] ?? ''), !$allowed || ($post && ($result['ok'] ?? false) !== true), $allowed && !$post);
+        // A launch token that arrived in the address may have been planted by
+        // whoever built the link. It is never sent on the administrator's
+        // behalf: the page asks for an explicit click instead.
+        $tokenFromAddress = !$post && $launchToken !== null;
+        $page = self::page((string) ($result['authorizeUrl'] ?? ''), !$allowed || ($post && ($result['ok'] ?? false) !== true), $allowed && !$post && !$tokenFromAddress);
         $page['requirelogin'] = false;
+        $page['vars']['confirmSubmit'] = $allowed && $tokenFromAddress;
         $page['vars']['serviceId'] = $serviceId ?: 0;
         $page['vars']['supportLaunchToken'] = $allowed ? $launchToken : null;
         $page['vars']['transitionFormUrl'] = 'index.php?m=bladecp&action=vibe-admin-support';
@@ -206,6 +211,17 @@ final class WhmcsSupportFlow
         } catch (\Throwable) { return null; }
     }
 
+    /**
+     * The native WHMCS administrator of this request, with permission to view
+     * client services and run module commands, and not disabled.
+     *
+     * @return array{id:int,name:string}|null
+     */
+    public static function nativeAdmin(): ?array
+    {
+        return self::activeAdmin(true);
+    }
+
     /** @return array{id:int,name:string}|null */
     private static function activeAdmin(bool $fromAdmin = false): ?array
     {
@@ -234,7 +250,7 @@ final class WhmcsSupportFlow
     private static function adminFailure(string $stage): ?array
     {
         if (function_exists('logActivity')) {
-            try { logActivity('BladeCP Vibe Admin SSO: denied=' . $stage); } catch (\Throwable) { }
+            try { logActivity('BladeCP Admin SSO: denied=' . $stage); } catch (\Throwable) { }
         }
         return null;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WHMCS\Module\Addon\Bladecp;
 
+use WHMCS\Module\Server\Bladecp\Helpers\ChoiceLabels;
 use WHMCS\Module\Server\Bladecp\Helpers\ComponentAvailability;
 use WHMCS\Module\Server\Bladecp\Helpers\ComponentRef;
 
@@ -19,11 +20,12 @@ final class ConfigurableOptions
     /** Nome do grupo de opções BladeCP. */
     public const GROUP_NAME = 'BladeCP';
     public const COMBO_OPTION = 'Combo';
-    public const COMBO_NONE = '— Nenhum —';
+    /** Last combo choice, the customer picks the components: its identity (ChoiceLabels). */
+    public const COMBO_NONE = ChoiceLabels::COMBO_CUSTOM;
     /** Location escolhível pelo cliente (um produto, várias localizações). */
     public const LOCATION_OPTION = 'Location';
-    /** Primeira subopção do componente: não incluir (opt-in). */
-    public const COMPONENT_NONE = '— não incluir —';
+    /** First choice of a component dropdown, the category stays out: its identity (ChoiceLabels). */
+    public const COMPONENT_NONE = ChoiceLabels::COMPONENT_NONE;
 
     public const TYPE_YESNO = 3;
     public const TYPE_DROPDOWN = 1;
@@ -43,7 +45,7 @@ final class ConfigurableOptions
      * Catálogo e combos formam a configuração desejada do grupo. Determinística.
      *
      * 1 dropdown POR CATEGORIA — sub-options =
-     * "— não incluir —" + `<Componente> v<versão>` (cada
+     * "Don't include" + `<Componente> v<versão>` (cada
      * componente×versão da categoria). Uma opção por categoria é
      * estrutural, pois o WHMCS força seleção única no dropdown; a versão
      * fica definida no mesmo passo. Inclui também o dropdown "Combo"
@@ -88,7 +90,8 @@ final class ConfigurableOptions
         // categorias = dropdowns no MEIO (ordem do owner já no $catOrder)
         $catOpts = [];
         foreach ($catOrder as $cat) {
-            $subs = [self::COMPONENT_NONE];
+            // Stored under the name of the WHMCS default language.
+            $subs = [ChoiceLabels::localName(self::COMPONENT_NONE)];
             foreach ($byCat[$cat] as $c) {
                 $cname = trim((string) ($c['name'] ?? ''));
                 $versions = is_array($c['versions'] ?? null)
@@ -115,11 +118,11 @@ final class ConfigurableOptions
         }
         // Combo é a primeira opção, em rádio, para que o cliente veja os
         // presets primeiro; uma escolha dirige os selects.
-        // Combos REAIS primeiro, "— Nenhum —" por ÚLTIMO: o WHMCS
+        // Combos REAIS primeiro, "Custom" por ÚLTIMO: o WHMCS
         // pré-marca o 1º radio → o 1º combo já vem default (sai um
-        // setup sensato pronto); "— Nenhum —" é o opt-out explícito
-        // lá embaixo. Sentinela continua a MESMA string (server-side
-        // O processamento no servidor usa o valor, e não a posição.
+        // setup sensato pronto); "Custom" deixa o cliente escolher os
+        // componentes. O servidor reconhece a escolha pelo nome em
+        // qualquer idioma (ChoiceLabels), e não pela posição.
         // A combo with a component (or pinned version) that left the catalog
         // cannot be provisioned, so it leaves the order form until edited.
         $comboOpt = null;
@@ -135,7 +138,7 @@ final class ConfigurableOptions
                 $comboSubs[] = $n;
             }
         }
-        $comboSubs[] = self::COMBO_NONE;
+        $comboSubs[] = ChoiceLabels::localName(self::COMBO_NONE);
         if (count($comboSubs) > 1) {
             $comboOpt = [
                 'name' => self::COMBO_OPTION,
@@ -206,11 +209,11 @@ final class ConfigurableOptions
      */
     public static function choiceDiff(array $spec, array $currentVisible): array
     {
-        $sentinels = [self::COMPONENT_NONE, self::COMBO_NONE];
+        $sentinel = static fn (string $label): bool => ChoiceLabels::isComboCustom($label) || ChoiceLabels::isComponentNone($label);
         $desired = [];
         foreach ($spec['options'] as $o) {
             foreach ($o['subs'] as $sub) {
-                if (!in_array($sub, $sentinels, true)) {
+                if (!$sentinel((string) $sub)) {
                     $desired[$o['name']][] = (string) $sub;
                 }
             }
@@ -220,7 +223,7 @@ final class ConfigurableOptions
             $want = $desired[$name] ?? [];
             $have = [];
             foreach ($currentVisible[$name] ?? [] as $label) {
-                if (!in_array($label, $sentinels, true)) {
+                if (!$sentinel((string) $label)) {
                     $have[] = (string) $label;
                 }
             }
@@ -462,6 +465,10 @@ final class ConfigurableOptions
      * (`groupId(false)`) nem auto-vincula produto novo — o 1º sync
      * continua opt-in manual. ABORTA se o catálogo estiver
      * indisponível (rodar `apply` sem catálogo esvaziaria o grupo).
+     * Antes disso, e mesmo sem catálogo ou sem grupo de componentes,
+     * completa o preço zero da Location de cada plano em toda moeda
+     * (`LocationOptions::ensurePricingForAllPlans`), para que uma moeda
+     * criada depois da importação não deixe o pedido sem Location.
      * Fail-soft total: nunca estoura o cron do parceiro. Loga 1 linha
      * no Activity Log por execução (desatendido mas auditável).
      *
@@ -474,6 +481,7 @@ final class ConfigurableOptions
             if ($db === null) {
                 return ['ran' => false, 'reason' => 'no-db', 'products' => []];
             }
+            LocationOptions::ensurePricingForAllPlans();
             $gid = self::groupId(false);
             if ($gid === null) {
                 return [
@@ -592,56 +600,90 @@ final class ConfigurableOptions
     }
 
     /**
-     * Moedas do WHMCS que NÃO têm preço sincronizado em TODAS as
-     * sub-options do nosso grupo (`tblpricing type='configoptions'`).
-     * O WHMCS só renderiza a Configurable Option numa moeda se houver
-     * essa linha → moeda adicionada depois do sync deixa o order form
-     * "sem opções" nela até re-sincronizar. Retorna os CODES faltando
-     * (vazio = tudo coberto / sem grupo). Fail-soft `[]`.
+     * Moedas em que o order form não consegue mostrar as escolhas BladeCP:
+     * o grupo de componentes e a Location de cada plano ligado a um
+     * produto (`LocationOptions::linkedGroupIds`). Sincronizar os
+     * componentes precifica os dois (`apply` e
+     * `LocationOptions::ensurePricingForAllPlans`). Retorna os CODES
+     * faltando (vazio = tudo coberto / sem grupo). Fail-soft `[]`.
      *
      * @return string[]
      */
     public static function currenciesMissingPricing(): array
     {
+        $gids = LocationOptions::linkedGroupIds();
+        $gid = self::groupId(false);
+        if ($gid !== null) {
+            array_unshift($gids, $gid);
+        }
+        return self::currenciesMissingIn($gids);
+    }
+
+    /**
+     * Códigos das moedas do WHMCS sem linha em `tblpricing`
+     * (`type='configoptions'`) em pelo menos uma escolha que o cliente vê
+     * nestes grupos: opção visível e sub-option visível. O WHMCS só
+     * mostra uma Configurable Option numa moeda se as escolhas tiverem
+     * essa linha, então uma moeda criada depois da sincronização deixa o
+     * order form sem a opção nela até sincronizar de novo.
+     *
+     * Escolhas que saíram do catálogo continuam gravadas, ocultas, para
+     * que pedidos antigos sigam legíveis, e nunca são precificadas de
+     * novo. Elas não contam: senão o aviso nunca sumiria. Fail-soft `[]`.
+     *
+     * @param int[] $gids
+     * @return string[]
+     */
+    public static function currenciesMissingIn(array $gids): array
+    {
         try {
             $db = self::db();
-            $gid = self::groupId(false);
-            if ($db === null || $gid === null) {
+            $gids = array_values(array_unique(array_filter(
+                array_map('intval', $gids),
+                static fn (int $gid): bool => $gid > 0
+            )));
+            if ($db === null || $gids === []) {
+                return [];
+            }
+            $optionIds = [];
+            foreach (
+                $db::table('tblproductconfigoptions')
+                    ->whereIn('gid', $gids)
+                    ->get(['id', 'hidden']) as $o
+            ) {
+                if ((int) ($o->hidden ?? 0) === 0) {
+                    $optionIds[] = (int) $o->id;
+                }
+            }
+            if ($optionIds === []) {
                 return [];
             }
             $subIds = [];
             foreach (
                 $db::table('tblproductconfigoptionssub')
-                    ->join(
-                        'tblproductconfigoptions',
-                        'tblproductconfigoptions.id',
-                        '=',
-                        'tblproductconfigoptionssub.configid'
-                    )
-                    ->where('tblproductconfigoptions.gid', $gid)
-                    ->get(['tblproductconfigoptionssub.id']) as $s
+                    ->whereIn('configid', $optionIds)
+                    ->get(['id', 'hidden']) as $s
             ) {
-                $subIds[] = (int) $s->id;
+                if ((int) ($s->hidden ?? 0) === 0) {
+                    $subIds[(int) $s->id] = true;
+                }
             }
-            $need = count($subIds);
-            if ($need === 0) {
+            if ($subIds === []) {
                 return [];
             }
-            // contagem de linhas configoptions por moeda (só nossos subs)
-            $have = [];
+            // sub-options com preço, por moeda (linha repetida conta uma vez)
+            $priced = [];
             foreach (
                 $db::table('tblpricing')
                     ->where('type', 'configoptions')
-                    ->whereIn('relid', $subIds)
-                    ->get(['currency']) as $p
+                    ->whereIn('relid', array_keys($subIds))
+                    ->get(['relid', 'currency']) as $p
             ) {
-                $cid = (int) $p->currency;
-                $have[$cid] = ($have[$cid] ?? 0) + 1;
+                $priced[(int) $p->currency][(int) $p->relid] = true;
             }
             $missing = [];
             foreach ($db::table('tblcurrencies')->get() as $c) {
-                $cid = (int) $c->id;
-                if (($have[$cid] ?? 0) < $need) {
+                if (count($priced[(int) $c->id] ?? []) < count($subIds)) {
                     $missing[] = strtoupper((string) $c->code);
                 }
             }
@@ -720,6 +762,25 @@ final class ConfigurableOptions
         ) {
             $existing[(string) $s->optionname] = (int) $s->id;
         }
+        // A choice stored under another of its names (an earlier release, or
+        // another default language) keeps its row under the name wanted now,
+        // so the services that chose it keep pointing at it.
+        foreach ($subs as $sub) {
+            $sub = (string) $sub;
+            if (isset($existing[$sub]) || !(ChoiceLabels::isComboCustom($sub) || ChoiceLabels::isComponentNone($sub))) {
+                continue;
+            }
+            foreach ($existing as $name => $sid) {
+                if ($name !== $sub && ChoiceLabels::canonical($name) === ChoiceLabels::canonical($sub)) {
+                    $db::table('tblproductconfigoptionssub')
+                        ->where('id', $sid)
+                        ->update(['optionname' => $sub]);
+                    $existing[$sub] = $sid;
+                    unset($existing[$name]);
+                    break;
+                }
+            }
+        }
         $want = [];
         $sort = 0;
         foreach ($subs as $sub) {
@@ -730,6 +791,7 @@ final class ConfigurableOptions
                     ->where('id', $existing[$sub])
                     ->update(['sortorder' => $sort, 'hidden' => 0]);
                 self::ensurePricing($existing[$sub]);
+                self::ensureChoiceTranslations($existing[$sub], $sub);
             } else {
                 $sid = (int) $db::table('tblproductconfigoptionssub')
                     ->insertGetId([
@@ -739,6 +801,7 @@ final class ConfigurableOptions
                         'hidden' => 0,
                     ]);
                 self::ensurePricing($sid);
+                self::ensureChoiceTranslations($sid, $sub);
             }
             $sort++;
         }
@@ -747,6 +810,45 @@ final class ConfigurableOptions
                 $db::table('tblproductconfigoptionssub')
                     ->where('id', $sid)->update(['hidden' => 1]);
             }
+        }
+    }
+
+    /**
+     * The order form names of a choice in other languages, as WHMCS dynamic
+     * translations, for the choices ChoiceLabels translates. Only missing
+     * rows are written, so a translation edited in WHMCS stays. Fail-soft.
+     */
+    public static function ensureChoiceTranslations(int $subId, string $name): void
+    {
+        $names = ChoiceLabels::translationsFor($name);
+        $db = self::db();
+        if ($names === [] || $db === null || $subId <= 0) {
+            return;
+        }
+        try {
+            $type = 'configurable_option_option.{id}.name';
+            $now = date('Y-m-d H:i:s');
+            foreach ($names as $language => $text) {
+                $has = $db::table('tbldynamic_translations')
+                    ->where('related_type', $type)
+                    ->where('related_id', $subId)
+                    ->where('language', $language)
+                    ->first();
+                if ($has !== null) {
+                    continue;
+                }
+                $db::table('tbldynamic_translations')->insert([
+                    'related_type' => $type,
+                    'related_id' => $subId,
+                    'language' => $language,
+                    'translation' => $text,
+                    'input_type' => 'text',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+        } catch (\Throwable) {
+            // Translations are display only; the order form keeps the base name.
         }
     }
 

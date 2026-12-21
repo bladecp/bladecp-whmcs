@@ -32,6 +32,9 @@ final class Pricing
      */
     private static ?array $plansMemo = null;
 
+    /** @var array<int,array<int,mixed>> Plans per Server record, per request. */
+    private static array $plansByServer = [];
+
     private static function db(): mixed
     {
         return class_exists(\WHMCS\Database\Capsule::class)
@@ -148,10 +151,11 @@ final class Pricing
      *
      * @return array<int,array<string,mixed>>
      */
-    public static function planCurrencies(int $planId): array
+    public static function planCurrencies(int $planId, ?int $productId = null): array
     {
         try {
-            foreach (self::allPlans() as $p) {
+            $plans = $productId === null ? self::allPlans() : self::plansForProduct($productId);
+            foreach ($plans as $p) {
                 if (!is_array($p) || (int) ($p['id'] ?? 0) !== $planId) {
                     continue;
                 }
@@ -193,6 +197,48 @@ final class Pricing
             self::$plansMemo = [];
         }
         return self::$plansMemo;
+    }
+
+    /**
+     * Plans of the BladeCP account that provisions this product (its server
+     * group), never the one selected in the administration. Unresolved
+     * account: `[]`, so no price is suggested from another account.
+     *
+     * @return array<int,mixed>
+     */
+    public static function plansForProduct(int $productId): array
+    {
+        try {
+            if (!class_exists(ServerConfig::class)) {
+                return [];
+            }
+            $serverId = ServerConfig::serverIdForProduct($productId);
+            if ($serverId === null) {
+                return [];
+            }
+            if (isset(self::$plansByServer[$serverId])) {
+                return self::$plansByServer[$serverId];
+            }
+            self::$plansByServer[$serverId] = [];
+            $client = ServerConfig::clientForServerId($serverId);
+            if ($client === null) {
+                return [];
+            }
+            $rows = $client->get('/partner/plans');
+            if (isset($rows['data']) && is_array($rows['data'])) {
+                $rows = $rows['data'];
+            }
+            return self::$plansByServer[$serverId] = is_array($rows) ? $rows : [];
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /** Tests and long-lived processes: forget the per-request plan memo. */
+    public static function forgetPlans(): void
+    {
+        self::$plansMemo = null;
+        self::$plansByServer = [];
     }
 
     /**

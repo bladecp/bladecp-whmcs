@@ -28,6 +28,7 @@ return [
     'binding_unconfirmed' => 'We could not confirm the link of your Vibe service.',
     'binding_unregistered' => 'We could not register the link of your Vibe service.',
     'service_must_be_active' => 'The Vibe service must be active to open this access.',
+    'service_payment_pending' => 'This plan opens after the invoice of its order is paid.',
     'product_unconfirmed' => 'We could not confirm the product of this service.',
     'binding_review' => 'Support needs to review the link of this service.',
     'plan_unconfirmed' => 'We could not confirm the plan of this service.',
@@ -105,4 +106,6 @@ return [
     'preparing_access_title' => 'Preparing your Vibe access',
     'confirming_session' => 'Please wait a moment while we confirm this session.',
     'secure_transition_failed' => 'We could not prepare this secure transition.',
+    'support_confirm_title' => 'Confirm Vibe support access',
+    'support_confirm_text' => 'This link asks to open a BladeCP Vibe support session for this service. Continue only if you started it yourself.',
 ];

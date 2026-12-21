@@ -6,6 +6,139 @@ The project follows [Semantic Versioning](https://semver.org/). Versions marked
 as release candidates are pre-release versions and may change before a stable
 release.
 
+## 0.9.0-rc.13
+
+This release candidate delivers a paid Vibe plan only after WHMCS records its
+payment, adds a billing safety check of the catalog and opens the BladeCP
+Panel of a service to WHMCS administrators in one click. It is the first
+public package since 0.9.0-rc.11, so it also carries every change listed under
+0.9.0-rc.12.
+
+### Added
+
+- The single sign-on button of a Stack or Edge service in the WHMCS admin area
+  opens the BladeCP Panel of that service with one click, with the partner's
+  own access, without a BladeCP account for the administrator and without
+  Login as Owner. WHMCS signs the request with the installation key of
+  **Automatic Vibe access**, so that key must be generated, registered and
+  enabled for the server of the service. Only an active administrator allowed
+  to view client services and perform module commands can use it. The client
+  area keeps the customer's own single sign-on, including after Login as
+  Owner.
+- The single-use Panel code is sent in a POST body only, never in an address
+  or a log, and errors are shown to the administrator in English, Portuguese
+  and Spanish.
+- The Diagnostics tab has a **Billing safety** section. It lists the paid
+  BladeCP products that WHMCS sets up on order and moves them to setup after
+  the first payment, with one explicit action for Vibe and another for
+  servers, a backup and an undo. It also counts the active paid Vibe services
+  that have no confirmed payment, with a link to each service and no customer
+  data. Server products change only through their own action, and existing
+  services are never changed.
+- Two Vibe module commands, **Authorize without payment** and **Remove
+  authorization without payment**, record an administrator's explicit
+  exception for one service in the activity log.
+
+### Security
+
+- A paid Vibe plan is delivered only after WHMCS records its payment. A
+  product imported before paid plans waited for payment was set up on order,
+  and a customer could open the paid plan before paying the invoice. Create,
+  unsuspend, change package, client single sign-on and automatic Vibe access
+  now read the commercial right of the service from WHMCS itself: the paid
+  invoice of its order with this service on it, a paid upgrade into the
+  current product, a paid renewal, an order with nothing to pay such as a full
+  discount, a free product or billing cycle, or an administrator's exception.
+  An Active status alone is not enough. Credit balance and full coupons count
+  as paid, and an unpaid future renewal does not stop a paid service.
+- When the invoice of such an order is paid later, the module creates the
+  service once, even if the payment event repeats.
+- Synchronizing an existing paid Vibe product set up on order changes it to
+  setup after the first payment and keeps the previous setting for the undo.
+  Products set up on acceptance or never are left as they are.
+- Paid server products imported before 0.9.0-rc.12 are also set up on order,
+  so WHMCS creates the server before the invoice is paid. Updating the module
+  does not change them. Review them in **Billing safety** and move them to
+  setup after the first payment, unless delivering before payment is your
+  policy.
+- The button that creates the optional free test product on the setup page
+  works again, and that product creates its server only when an administrator
+  accepts the order. WHMCS lets a client order a hidden product by its direct
+  link, so a free product must not be set up on order.
+
+## 0.9.0-rc.12
+
+This release candidate adds GPU on demand and AI models, paid by usage with
+the WHMCS credit of each customer, and fixes the service lifecycle, the sale
+safety of the catalog and a few administration details.
+
+### Added
+
+- Two new product types sell GPU on demand (`gpu`) and AI models (`ai`).
+  Activation is free and opens the customer's usage account at BladeCP, and
+  the customer creates machines and model keys in the panel. A client can have
+  one service of each type.
+- The module reports each customer's WHMCS credit to BladeCP and removes every
+  closed hour of usage from it, with the BladeCP reference in the credit log.
+  A reference already in the log is never removed again, and a credit that
+  does not cover the hour is removed only up to what exists.
+- Two module cron tasks report the credit and remove the hourly usage, and
+  they share one lock per client.
+- The client area shows the available credit, a link to the native
+  **Add Funds** page and an **Open panel** button. The administration tab of
+  the service shows the spend, the wholesale cost, the editable limits and the
+  machines or model keys, and GPU services also have a
+  **Hibernate all machines** button.
+- WHMCS sends customer emails in English, Portuguese and Spanish when the
+  credit runs low, when machines are hibernated for lack of credit and when
+  prices change. A Product/Service template with a fixed name replaces the
+  default message and receives usage merge fields.
+- A client area theme can declare `bladecpUsageEmbedded` in its `theme.yaml` to
+  show the GPU and AI summary without the module card.
+- These products are sold only when the partner has wallet balance, the
+  product is open in the partner catalog, **Add Funds** is enabled, the client
+  currency is BRL, USD or EUR and the client has no other service of the same
+  type.
+- **Diagnostics** shows the partner balance, the last credit report and debit,
+  the debits waiting for confirmation, the **Add Funds** setting and any
+  missing API key scope.
+
+### Fixed
+
+- Suspend, unsuspend, terminate, cancel and change package read the current
+  state of the service first. Suspending, unsuspending and suspending again on
+  the same day now reaches BladeCP every time, a service already in the
+  requested state completes without a new request, and an answer that does not
+  confirm the new state is reported as an error.
+- Any answer outside the 2xx range, including redirects, is treated as an
+  error instead of a success.
+- Status notices never reopen a service marked as `Terminated`, `Cancelled` or
+  `Fraud` in WHMCS.
+- The daily task only closes the sale of a product after BladeCP confirmed the
+  catalog. A product closed only because its last confirmation expired opens
+  again with the next confirmation, and an order that is already paid is
+  always delivered.
+- Imported paid products are delivered after the first payment. Only free
+  products are delivered when the order is placed.
+- With more than one BladeCP account in the same WHMCS, the sale check and the
+  suggested prices of a product use the account of its server group.
+- A Dedicated server waiting for manual delivery is updated by status notices
+  and by reading its current state, so suspension works once it is delivered.
+- The Vibe support page opened from a link asks the administrator to confirm
+  before it continues.
+- The legacy Vibe Free sign-in return works when the server module answers the
+  client area.
+- The **BladeCP Components** product setting is read by provisioning and by the
+  administration panel.
+- Connecting the webhook again removes the previous endpoint from BladeCP.
+- The **Cancel now** and **Cancel at cycle end** buttons follow the
+  administrator language (English, Portuguese and Spanish).
+
+### Removed
+
+- The Vibe credit purchase action is gone, because it pointed to a product
+  type that does not exist.
+
 ## 0.9.0-rc.11
 
 This release candidate refreshes the screenshots of the public documentation.

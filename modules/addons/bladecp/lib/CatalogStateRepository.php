@@ -19,6 +19,8 @@ if (!defined('WHMCS')) {
 final class CatalogStateRepository
 {
     public const TABLE = 'mod_bladecp_catalog_product_state';
+    /** Closures the module made on its own for an expired confirmation. */
+    public const SELF_HEALING_REASONS = ['availability-stale'];
     public const IMPORT_LOCK_TABLE = 'mod_bladecp_catalog_import_lock';
 
     private static function db(): mixed
@@ -220,11 +222,18 @@ final class CatalogStateRepository
                 if ($existing !== null && !self::sameScope($existing, $scope)) {
                     return null;
                 }
+                // A sale closed only because its local confirmation expired
+                // reopens with the next fresh eligible observation. Every
+                // other closure still waits for an explicit release.
+                $selfHealing = $existing !== null
+                    && !$existing['effectiveSalesEligible']
+                    && self::isSelfHealingReason($existing['effectiveReason']);
                 $effectiveEligible = $existing === null
                     ? $observedEligible
-                    : ($existing['effectiveSalesEligible'] && $observedEligible === 1 ? 1 : 0);
+                    : (($existing['effectiveSalesEligible'] || $selfHealing) && $observedEligible === 1 ? 1 : 0);
                 $pendingReconciliation = $existing !== null
                     && !$existing['effectiveSalesEligible']
+                    && !$selfHealing
                     && $observedEligible === 1;
                 $reason = $effectiveEligible === 1
                     ? ''
@@ -565,6 +574,11 @@ final class CatalogStateRepository
             'reconciliationPending' => (int) ($row->reconciliation_pending ?? 0) === 1,
             'hiddenByBladecp' => (int) ($row->hidden_by_bladecp ?? 0) === 1,
         ];
+    }
+
+    public static function isSelfHealingReason(mixed $reason): bool
+    {
+        return is_string($reason) && in_array(trim($reason), self::SELF_HEALING_REASONS, true);
     }
 
     /** @param array<string,mixed> $state */

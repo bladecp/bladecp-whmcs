@@ -28,6 +28,7 @@ return [
     'binding_unconfirmed' => 'Não foi possível confirmar o vínculo do seu serviço Vibe.',
     'binding_unregistered' => 'Não foi possível registrar o vínculo do seu serviço Vibe.',
     'service_must_be_active' => 'O serviço Vibe precisa estar ativo para abrir este acesso.',
+    'service_payment_pending' => 'Este plano abre depois que a fatura do pedido for paga.',
     'product_unconfirmed' => 'Não foi possível confirmar o produto deste serviço.',
     'binding_review' => 'O vínculo deste serviço precisa ser revisado pelo suporte.',
     'plan_unconfirmed' => 'Não foi possível confirmar o plano deste serviço.',
@@ -105,4 +106,6 @@ return [
     'preparing_access_title' => 'Preparando seu acesso ao Vibe',
     'confirming_session' => 'Aguarde um instante enquanto confirmamos esta sessão.',
     'secure_transition_failed' => 'Não foi possível preparar esta transição segura.',
+    'support_confirm_title' => 'Confirme o acesso de suporte ao Vibe',
+    'support_confirm_text' => 'Este link pede para abrir uma sessão de suporte do BladeCP Vibe para este serviço. Continue somente se foi você quem iniciou.',
 ];

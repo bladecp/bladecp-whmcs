@@ -133,6 +133,10 @@ final class ProvisionView
             ''
         ));
         $liveStatus = trim((string) ($detail['status'] ?? ''));
+        if ($liveStatus !== '' && $storedStatus !== '') {
+            // Only services that keep the field (Dedicated manual delivery).
+            DedicatedStatus::remember($params, $liveStatus);
+        }
 
         return [
             'provisionUuid' => $resolvedUuid,

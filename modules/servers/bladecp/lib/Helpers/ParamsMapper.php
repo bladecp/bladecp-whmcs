@@ -264,11 +264,18 @@ final class ParamsMapper
      * ConfigOption `BladeCP Components` (lista separada por vírgula —
      * WHMCS não tem multi-select nativo em ConfigOptions). Trim + dedupe + drop vazio.
      *
+     * The product setting reaches module callbacks as `configoption3`
+     * (third declared ConfigOption); `configoptions` holds the customer's
+     * configurable options and is only a fallback for a same-named option.
+     *
      * @return string[]
      */
     public static function componentsFromParams(array $params): array
     {
-        $raw = $params['configoptions']['BladeCP Components'] ?? '';
+        $raw = $params['configoption3'] ?? '';
+        if (!is_string($raw) || trim($raw) === '') {
+            $raw = $params['configoptions']['BladeCP Components'] ?? '';
+        }
         if (!is_string($raw) || trim($raw) === '') {
             return [];
         }
@@ -379,8 +386,6 @@ final class ParamsMapper
         array $catalog,
         array $comboNameToSlugs
     ): array {
-        // sentinelas de "não selecionado" (rótulos de UI).
-        $none = ['', '0', '— não incluir —', '— Nenhum —'];
         // mapa por CATEGORIA: rótulo da sub-option → token. O rótulo
         // vem de ComponentRef::optionLabel (mesma fonte do desiredSpec
         // → match exato, sem parsing frágil).
@@ -408,7 +413,7 @@ final class ParamsMapper
         foreach ($configoptions as $key => $val) {
             $key = (string) $key;
             if ($key === 'Combo') {
-                $cn = trim((string) $val);
+                $cn = ChoiceLabels::canonical((string) $val);
                 if ($cn !== '' && isset($comboNameToSlugs[$cn])) {
                     foreach ($comboNameToSlugs[$cn] as $s) {
                         $out[] = (string) $s;
@@ -424,7 +429,7 @@ final class ParamsMapper
                 continue; // não é uma categoria do catálogo
             }
             $v = is_string($val) ? trim($val) : $val;
-            if (in_array($v, $none, true) || $v === false || $v === null) {
+            if ((is_string($v) && ChoiceLabels::isUnselected($v)) || $v === false || $v === null) {
                 continue;
             }
             if (is_string($v) && isset($byCat[$catKey][$v])) {

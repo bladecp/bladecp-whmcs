@@ -135,6 +135,114 @@ final class LocationOptions
         }
     }
 
+    /**
+     * Grupos de Location de todos os planos (`GROUP_PREFIX`). Fail-soft `[]`.
+     *
+     * @return int[]
+     */
+    public static function groupIds(): array
+    {
+        try {
+            $db = self::db();
+            if ($db === null) {
+                return [];
+            }
+            $ids = [];
+            foreach (
+                $db::table('tblproductconfiggroups')
+                    ->where('name', 'like', self::GROUP_PREFIX . '%')
+                    ->get(['id', 'name']) as $group
+            ) {
+                if (str_starts_with((string) $group->name, self::GROUP_PREFIX)) {
+                    $ids[] = (int) $group->id;
+                }
+            }
+            return $ids;
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Grupos de Location ligados a algum produto: os que o carrinho
+     * mostra. Fail-soft `[]`.
+     *
+     * @return int[]
+     */
+    public static function linkedGroupIds(): array
+    {
+        try {
+            $db = self::db();
+            $gids = self::groupIds();
+            if ($db === null || $gids === []) {
+                return [];
+            }
+            $linked = [];
+            foreach (
+                $db::table('tblproductconfiglinks')
+                    ->whereIn('gid', $gids)
+                    ->get(['gid']) as $link
+            ) {
+                $linked[(int) $link->gid] = true;
+            }
+            return array_keys($linked);
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Completa, em toda moeda do WHMCS, o preço das Locations visíveis de
+     * todos os planos. O preço é zero, porque a Location vem incluída no
+     * plano. O WHMCS esconde uma opção na moeda em que ela não tem preço,
+     * então uma moeda criada depois da importação dos planos deixaria o
+     * pedido sem Location. Não chama a API, não cria grupo e não muda
+     * vínculos. Idempotente (`ensurePricing` não toca linha existente),
+     * fail-soft.
+     *
+     * @return int sub-options verificadas
+     */
+    public static function ensurePricingForAllPlans(): int
+    {
+        try {
+            $db = self::db();
+            $gids = self::groupIds();
+            if ($db === null || $gids === []) {
+                return 0;
+            }
+            $optionIds = [];
+            foreach (
+                $db::table('tblproductconfigoptions')
+                    ->whereIn('gid', $gids)
+                    ->get(['id', 'optionname', 'hidden']) as $option
+            ) {
+                if (
+                    (string) $option->optionname === self::OPTION_NAME
+                    && (int) ($option->hidden ?? 0) === 0
+                ) {
+                    $optionIds[] = (int) $option->id;
+                }
+            }
+            if ($optionIds === []) {
+                return 0;
+            }
+            $checked = 0;
+            foreach (
+                $db::table('tblproductconfigoptionssub')
+                    ->whereIn('configid', $optionIds)
+                    ->get(['id', 'hidden']) as $sub
+            ) {
+                if ((int) ($sub->hidden ?? 0) === 0) {
+                    ConfigurableOptions::ensurePricing((int) $sub->id);
+                    $checked++;
+                }
+            }
+            return $checked;
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
     /** @param string[] $desired */
     private static function reconcileSubs(int $optionId, array $desired): void
     {

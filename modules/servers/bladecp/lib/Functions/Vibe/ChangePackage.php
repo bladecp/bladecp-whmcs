@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace WHMCS\Module\Server\Bladecp\Functions\Vibe;
 
 use WHMCS\Module\Server\Bladecp\Api\Client;
+use WHMCS\Module\Server\Bladecp\Helpers\AdminText;
+use WHMCS\Module\Server\Bladecp\Helpers\CommercialEntitlement;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
 use WHMCS\Module\Server\Bladecp\Helpers\ServiceProperties;
 use WHMCS\Module\Server\Bladecp\Helpers\VibePlanReference;
@@ -50,6 +52,13 @@ final class ChangePackage
         $serviceId = trim((string) ($params['serviceid'] ?? ''));
         if ($serviceId === '') {
             return 'BladeCP: o identificador do serviço WHMCS é obrigatório para alterar o Vibe.';
+        }
+        // WHMCS runs this after it moved the service to the new product. A paid
+        // destination needs a paid change or another commercial right first.
+        $entitlement = CommercialEntitlement::forService((int) $serviceId);
+        if (!$entitlement['allowed']) {
+            Logger::logCall('VibeChangePackageAwaitingPayment', ['externalServiceId' => (int) $serviceId], ['reason' => $entitlement['reason']]);
+            return AdminText::t($entitlement['reason'] === CommercialEntitlement::UNVERIFIABLE ? 'entitlement.unverifiable' : 'entitlement.change_awaiting_payment');
         }
         $currentTier = VibePlanTier::normalize(ServiceProperties::get($params, 'BladeCP Vibe Plan Tier'));
         if ($currentTier === null) {

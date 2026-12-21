@@ -24,10 +24,14 @@ final class ProvisionPreflight
     public static function check(
         Client $client,
         int|string $planId,
-        int $productId = 0
+        int $productId = 0,
+        bool $paidOrder = false
     ): array
     {
-        if ($productId > 0) {
+        // The local ceiling stops new sales. An order the customer already
+        // paid is no longer a sale to stop: only the live catalog below
+        // decides, so a stale local state never holds a paid delivery.
+        if ($productId > 0 && !$paidOrder) {
             $local = SaleGuard::checkLocalProductId($productId);
             if ($local !== null) {
                 return [

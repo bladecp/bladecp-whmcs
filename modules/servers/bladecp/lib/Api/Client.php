@@ -7,6 +7,7 @@ namespace WHMCS\Module\Server\Bladecp\Api;
 use WHMCS\Module\Server\Bladecp\Api\Exceptions\ApiException;
 use WHMCS\Module\Server\Bladecp\Api\Exceptions\AuthException;
 use WHMCS\Module\Server\Bladecp\Api\Exceptions\RateLimitException;
+use WHMCS\Module\Server\Bladecp\Helpers\AdminText;
 
 if (!defined('WHMCS')) {
     die('This file cannot be accessed directly');
@@ -26,7 +27,7 @@ final class Client
     /** Margem pequena para drenar handles multi sem estender indefinidamente. */
     private const MULTI_DEADLINE_SECONDS = self::TIMEOUT + 5;
     private const MAX_PARALLEL_REQUESTS = 8;
-    private const VERSION = '0.9.0-rc.11';
+    private const VERSION = '0.9.0-rc.13';
 
     private Endpoints $endpoints;
     private array $lastRequestDiagnostics = [];
@@ -438,7 +439,14 @@ final class Client
             $decoded = ['raw' => $raw];
         }
 
-        if ($status >= 400) {
+        // Only a 2xx response completes a request. A redirect (for example
+        // http -> https when the Server record lacks Secure) never reached
+        // the API operation, so reporting it as success would hide a
+        // suspension or termination that did not happen.
+        if ($status >= 300 && $status < 400) {
+            throw new ApiException(AdminText::t('api.redirect'), $status, $decoded);
+        }
+        if ($status < 200 || $status >= 400) {
             $message = self::safeErrorMessage($status, $decoded);
             if ($status === 401 || $status === 403) {
                 throw new AuthException($message, $status, $decoded);
@@ -632,7 +640,7 @@ final class Client
             return ($status >= 200 && $status < 300) ? [] : null;
         }
         $decoded = json_decode($raw, true);
-        if (!is_array($decoded) || $status >= 400) {
+        if (!is_array($decoded) || $status < 200 || $status >= 300) {
             return null;
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WHMCS\Module\Server\Bladecp\Functions\Stack;
 
 use WHMCS\Module\Server\Bladecp\Api\Client;
+use WHMCS\Module\Server\Bladecp\Helpers\AdminText;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
 use WHMCS\Module\Server\Bladecp\Helpers\ParamsMapper;
 use WHMCS\Module\Server\Bladecp\Helpers\ServiceProperties;
@@ -19,6 +20,15 @@ final class ServiceSingleSignOn
 {
     public static function run(array $params): array
     {
+        // The admin area button opens the Panel with the partner's access to
+        // this service, signed by this WHMCS. The client area keeps the
+        // customer's own sign-in link below.
+        if (self::isAdminAreaRequest(defined('ADMINAREA'), defined('CLIENTAREA'), self::adminSession())) {
+            return class_exists(\WHMCS\Module\Addon\Bladecp\PanelAdminAccess::class)
+                ? \WHMCS\Module\Addon\Bladecp\PanelAdminAccess::entry($params)
+                : ['success' => false, 'errorMsg' => AdminText::t('panel_access.addon_required')];
+        }
+
         $uuid = ServiceProperties::provisionUuid($params);
         if ($uuid === null) {
             return ['success' => false, 'errorMsg' => ClientText::get('sso_provision_missing', [], null, $params)];
@@ -43,6 +53,28 @@ final class ServiceSingleSignOn
             ];
         } catch (\Throwable $e) {
             return ['success' => false, 'errorMsg' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * An administrator signed in to WHMCS who opens the client area, for
+     * example after Login as Owner, still uses the client flow there.
+     */
+    public static function isAdminAreaRequest(bool $adminArea, bool $clientArea, bool $adminSession): bool
+    {
+        return $adminSession && ($adminArea || !$clientArea);
+    }
+
+    private static function adminSession(): bool
+    {
+        try {
+            if (!class_exists(\WHMCS\Authentication\CurrentUser::class)) {
+                return false;
+            }
+            $current = new \WHMCS\Authentication\CurrentUser();
+            return method_exists($current, 'isAuthenticatedAdmin') && $current->isAuthenticatedAdmin() === true;
+        } catch (\Throwable) {
+            return false;
         }
     }
 }

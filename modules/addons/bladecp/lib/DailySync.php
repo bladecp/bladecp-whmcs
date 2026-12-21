@@ -43,7 +43,16 @@ final class DailySync
             $summary['servers']++;
             $catalog = PlanSync::reconcileAvailabilityForServer($serverId);
             $commercialCatalog = VibeCommercialCatalog::syncForServer($serverId);
-            $expired = CatalogAvailabilitySync::closeExpired($serverId, Provisioning::serverGroup($serverId));
+            // An endpoint connected by an earlier version gains the events
+            // this version handles (GPU and AI notices).
+            $webhookEvents = WebhookConfig::syncSubscription($serverId);
+            // Closing on an expired local TTL is only safe after a successful
+            // reconciliation. When the API is unreachable the last confirmed
+            // state stays as it is: the cart and the provisioning preflight
+            // still confirm availability live before any sale or delivery.
+            $expired = ($catalog['ok'] ?? false) === true
+                ? CatalogAvailabilitySync::closeExpired($serverId, Provisioning::serverGroup($serverId))
+                : 0;
             if (($catalog['ok'] ?? false) !== true) {
                 $summary['skipped']++;
                 self::log('BladeCP cron sync: skipped; server_id=' . $serverId . '; reason=catalog-'
@@ -58,7 +67,8 @@ final class DailySync
                 . '; expired=' . $expired
                 . '; webhooks_pruned=' . $webhooksPruned . ';'
                 . ' native_upgrades=' . (!empty($nativeUpgrades['ok']) ? '1' : '0') . ';'
-                . ' commercial_catalog=' . ($commercialCatalog['ok'] ? '1' : '0') . ';');
+                . ' commercial_catalog=' . ($commercialCatalog['ok'] ? '1' : '0') . ';'
+                . ' webhook_events_added=' . count($webhookEvents['added']) . ';');
         }
         return $summary;
     }

@@ -94,6 +94,15 @@
         else continueToVibe();
       })();{/literal}</script>
       <noscript><p class="bladecp-federation__fallback"><a class="btn btn-primary bladecp-federation__action" href="{$transitionUrl|escape:'html'}">{$bladecpCopy.continue_to_vibe|escape:'html'}</a></p></noscript>
+    {elseif $confirmSubmit|default:false && $token}
+      <h1 class="bladecp-federation__title">{$bladecpCopy.support_confirm_title|escape:'html'}</h1>
+      <p class="bladecp-federation__copy">{$bladecpCopy.support_confirm_text|escape:'html'}</p>
+      <form method="post" action="{if $transitionFormUrl|default:''}{$transitionFormUrl|escape:'html'}{else}index.php?m=bladecp&amp;action=vibe-federation{/if}" class="bladecp-federation__fallback">
+        <input type="hidden" name="token" value="{$token|escape:'html'}">
+        <input type="hidden" name="serviceid" value="{$serviceId|escape:'html'}">
+        {if $supportLaunchToken|default:''}<input type="hidden" name="launchToken" value="{$supportLaunchToken|escape:'html'}">{/if}
+        <button type="submit" class="btn btn-primary bladecp-federation__action">{$bladecpCopy.continue|escape:'html'}</button>
+      </form>
     {elseif $autoSubmit && $token}
       <div class="bladecp-federation__spinner" aria-hidden="true"></div>
       <h1 class="bladecp-federation__title">{$bladecpCopy.preparing_access_title|escape:'html'}</h1>

@@ -7,6 +7,7 @@ use WHMCS\Module\Server\Bladecp\Api\Client;
 use WHMCS\Module\Server\Bladecp\Api\Exceptions\ApiException;
 use WHMCS\Module\Server\Bladecp\Api\VibeIdentityLink;
 use WHMCS\Module\Server\Bladecp\Config\Environments;
+use WHMCS\Module\Server\Bladecp\Helpers\CommercialEntitlement;
 use WHMCS\Module\Server\Bladecp\Helpers\FederationConfig;
 use WHMCS\Module\Server\Bladecp\Helpers\FederationLogout;
 use WHMCS\Module\Server\Bladecp\Helpers\ServerConfig;
@@ -185,6 +186,9 @@ final class FederationFlow
         if (IdentityHandoff::currentIdentity() !== $identity) { return null; }
         $service = Capsule::table('tblhosting')->where('id', $serviceId)->where('userid', $identity['clientId'])->first();
         if ($service === null || !in_array(strtolower((string) $service->domainstatus), ['active', 'pending'], true)) { return null; }
+        // Every kind ends in a Vibe session, and WHMCS can set Active on
+        // order. Begin and complete both ask the same commercial decision.
+        if (!CommercialEntitlement::allows($serviceId)) { return null; }
         $serviceFields = self::serviceFields($serviceId, (int) $service->packageid);
         if ($serviceFields === null) { return null; }
         $accessState = strtolower(trim((string) ($serviceFields['BladeCP Vibe Access State'] ?? '')));

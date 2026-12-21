@@ -38,6 +38,7 @@ final class Diagnostics
             self::catalogFreshness(),
             self::cronFreshness(),
             self::productIntegrity(),
+            self::usage(),
         ];
         $states = array_column($checks, 'state');
         $overall = in_array('blocked', $states, true) ? 'blocked'
@@ -193,7 +194,9 @@ final class Diagnostics
             }
             $invalid = 0;
             foreach ($products as $product) {
-                if (trim((string) ($product->configoption1 ?? '')) === '' || trim((string) ($product->configoption2 ?? '')) === '') {
+                // GPU and AI products have no plan to link.
+                $type = strtolower(trim((string) ($product->configoption1 ?? '')));
+                if ($type === '' || (!in_array($type, ['gpu', 'ai'], true) && trim((string) ($product->configoption2 ?? '')) === '')) {
                     $invalid++;
                 }
             }
@@ -204,6 +207,108 @@ final class Diagnostics
         } catch (\Throwable) {
             return self::check('integrity', 'unknown', I18n::t('viewmodels.diagnostics.integrity.title'), I18n::t('viewmodels.diagnostics.integrity.queryFailedDetail'), I18n::t('viewmodels.diagnostics.integrity.queryFailedAction'));
         }
+    }
+
+    /**
+     * GPU and AI: partner balance, the last credit report and debit, debits
+     * not yet confirmed, the WHMCS credit settings and the key scopes.
+     *
+     * @return array<string,string>
+     */
+    private static function usage(): array
+    {
+        $title = I18n::t('viewmodels.diagnostics.usage.title');
+        try {
+            $products = \WHMCS\Database\Capsule::table('tblproducts')->where('servertype', 'bladecp')
+                ->whereIn('configoption1', ['gpu', 'ai'])->count();
+        } catch (\Throwable) {
+            return self::check('usage', 'unknown', $title, I18n::t('viewmodels.diagnostics.usage.queryFailedDetail'), I18n::t('viewmodels.diagnostics.integrity.queryFailedAction'));
+        }
+        if ($products === 0) {
+            return self::check('usage', 'ok', $title, I18n::t('viewmodels.diagnostics.usage.notUsedDetail'), I18n::t('viewmodels.diagnostics.actionNone'));
+        }
+        $serverId = self::managementServerId() ?? 0;
+        $state = 'ok';
+        $parts = [];
+        $actions = [];
+
+        $funds = \WHMCS\Module\Server\Bladecp\Usage\ClientCredit::addFundsSettings();
+        if (!$funds['enabled']) {
+            $state = 'blocked';
+            $parts[] = I18n::t('viewmodels.diagnostics.usage.addFundsOff');
+            $actions[] = I18n::t('viewmodels.diagnostics.usage.addFundsAction');
+        } else {
+            $parts[] = I18n::t('viewmodels.diagnostics.usage.addFundsOn');
+        }
+
+        $client = self::client();
+        if ($client !== null) {
+            $api = new \WHMCS\Module\Server\Bladecp\Api\UsageApi($client);
+            try {
+                $wallet = $api->wallet();
+                $walletState = (string) ($wallet['state'] ?? 'none');
+                $available = is_array($wallet['wallet'] ?? null) ? (int) ($wallet['wallet']['availableMicros'] ?? 0) : 0;
+                $currency = is_array($wallet['wallet'] ?? null) ? (string) ($wallet['wallet']['currency'] ?? '') : '';
+                $parts[] = I18n::t('viewmodels.diagnostics.usage.wallet', [
+                    'amount' => $currency !== '' ? \WHMCS\Module\Server\Bladecp\Usage\UsageText::money($available, $currency, 'en') : '-',
+                    'state' => $walletState,
+                ]);
+                if (in_array($walletState, ['none', 'depleted', 'frozen'], true)) {
+                    $state = 'blocked';
+                    $actions[] = I18n::t('viewmodels.diagnostics.usage.walletAction');
+                } elseif (str_starts_with($walletState, 'low')) {
+                    $state = $state === 'ok' ? 'attention' : $state;
+                    $actions[] = I18n::t('viewmodels.diagnostics.usage.walletAction');
+                }
+            } catch (\Throwable $error) {
+                $code = \WHMCS\Module\Server\Bladecp\Api\UsageApi::errorCode($error);
+                $state = $state === 'ok' ? 'attention' : $state;
+                $parts[] = I18n::t('viewmodels.diagnostics.usage.walletUnavailable', ['code' => $code !== '' ? $code : 'request_failed']);
+            }
+            try {
+                $me = $client->get('/me');
+                $scopes = is_array($me['scopes'] ?? null) ? $me['scopes'] : (is_array($me['apiKey']['scopes'] ?? null) ? $me['apiKey']['scopes'] : null);
+                if (is_array($scopes)) {
+                    $missing = array_values(array_diff(['usage:read', 'usage:write', 'usage:lifecycle', 'usage:sso'], $scopes));
+                    if ($missing !== []) {
+                        $state = $state === 'ok' ? 'attention' : $state;
+                        $parts[] = I18n::t('viewmodels.diagnostics.usage.scopesMissing', ['scopes' => implode(', ', $missing)]);
+                        $actions[] = I18n::t('viewmodels.diagnostics.usage.scopesAction');
+                    }
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        if ($serverId > 0) {
+            $last = \WHMCS\Module\Server\Bladecp\Usage\UsageStore::lastReportAt($serverId);
+            $live = \WHMCS\Module\Server\Bladecp\Usage\UsageStore::liveAccounts($serverId) !== [];
+            $parts[] = I18n::t('viewmodels.diagnostics.usage.lastReport', ['at' => $last > 0 ? gmdate('Y-m-d H:i', $last) . ' UTC' : '-']);
+            if ($live && ($last === 0 || time() - $last > 900)) {
+                $state = $state === 'ok' ? 'attention' : $state;
+                $actions[] = I18n::t('viewmodels.diagnostics.usage.cronAction');
+            }
+            $debits = \WHMCS\Module\Server\Bladecp\Usage\UsageStore::debitSummary($serverId);
+            $parts[] = I18n::t('viewmodels.diagnostics.usage.debits', [
+                'at' => $debits['lastConfirmedAt'] !== '' ? $debits['lastConfirmedAt'] . ' UTC' : '-',
+                'pending' => $debits['unconfirmed'],
+                'review' => $debits['review'],
+            ]);
+            if ($debits['review'] > 0) {
+                $state = $state === 'ok' ? 'attention' : $state;
+                $actions[] = I18n::t('viewmodels.diagnostics.usage.reviewAction');
+            }
+            $stale = (int) (\WHMCS\Database\Capsule::table('tbladdonmodules')->where('module', 'bladecp')
+                ->where('setting', 'usage_ceiling_stale_' . $serverId)->value('value') ?: 0);
+            if ($stale > 0 && time() - $stale < 3600) {
+                $state = $state === 'ok' ? 'attention' : $state;
+                $parts[] = I18n::t('viewmodels.diagnostics.usage.staleNotice');
+                $actions[] = I18n::t('viewmodels.diagnostics.usage.cronAction');
+            }
+        }
+
+        return self::check('usage', $state, $title, implode(' ', $parts),
+            $actions === [] ? I18n::t('viewmodels.diagnostics.actionNone') : implode(' ', array_values(array_unique($actions))));
     }
 
     /** @return array<string,string> */
