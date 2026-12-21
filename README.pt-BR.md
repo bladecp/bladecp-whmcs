@@ -1,12 +1,12 @@
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="assets/hero-compact.pt-BR.svg">
-    <img src="assets/hero.pt-BR.svg" alt="BladeCP para WHMCS. Módulo oficial para WHMCS: provisione a BladeCP no seu WHMCS. Stack, Edge, Dedicated e Vibe. Um módulo, a sua cobrança." width="100%">
+    <img src="assets/hero.pt-BR.svg" alt="BladeCP para WHMCS. Módulo oficial para WHMCS. A plataforma BladeCP no seu WHMCS: nuvem e hosting com IA nativa, com a sua cobrança. Hospedagem, Cloud VPS, servidores dedicados, Vibe, GPU e modelos de IA." width="100%">
   </picture>
 </p>
 
 <p align="center">
-  <strong>Provisione e gerencie serviços BladeCP diretamente pelo WHMCS.</strong><br>
+  <strong>Venda e gerencie a plataforma BladeCP diretamente pelo WHMCS.</strong><br>
   O módulo oficial e open source que conecta o seu WHMCS à Customer API da BladeCP.
 </p>
 
@@ -46,42 +46,70 @@
 > **Versão candidata `0.9.0-rc.13`.** Esta é uma pré-release para validação de
 > parceiros. Teste-a fora de produção antes de disponibilizá-la aos clientes.
 
-BladeCP para WHMCS é o módulo oficial e open source de provisionamento para
-provedores que vendem serviços BladeCP a partir da própria instalação WHMCS.
-Ele conecta um servidor do WHMCS à Customer API da BladeCP, mantendo pedidos e
-ações de serviço no fluxo de cobrança já utilizado pelo provedor.
+A BladeCP é uma plataforma de nuvem e hosting com IA nativa. Com este módulo
+oficial e open source, você vende a plataforma na sua própria loja WHMCS:
+hospedagem, Cloud VPS, servidores dedicados, criação de aplicações com o Vibe,
+GPU sob demanda e modelos de IA.
 
-O módulo oferece suporte a produtos **Stack Container**, **Edge Cloud (VPS)**,
-**Dedicated** e **Vibe** elegíveis em um único pacote instalável. O Vibe usa
-ciclo de vida de conta próprio, enquanto o partner mantém a cobrança do cliente
-no WHMCS.
+O módulo conecta um servidor do WHMCS à Customer API da BladeCP. Pedidos,
+faturas e ações de serviço ficam no WHMCS, que continua sendo a autoridade da
+cobrança.
 
 <a id="recursos"></a>
 
-## Feito para parceiros BladeCP
+## A plataforma no seu WHMCS
 
-| Um módulo | Controle operacional | Administração opcional |
+### O que você vende
+
+| Produto | Para que serve | Como é cobrado |
 | --- | --- | --- |
-| Direcione produtos Stack, Edge, Dedicated e Vibe por um único módulo WHMCS. | Crie, suspenda, reative, altere plano, encerre e abra o single sign-on quando a operação for suportada pelo produto escolhido. | Ative o addon complementar para setup guiado, importação de catálogo, opções configuráveis, webhooks e diagnósticos. |
+| **Hospedagem**<br><sub>Stack Container</sub> | Sites e aplicações em hospedagem isolada | Plano recorrente no WHMCS |
+| **Cloud VPS**<br><sub>Edge Cloud</sub> | Projetos que precisam de uma máquina virtual própria | Plano recorrente no WHMCS |
+| **Servidores dedicados**<br><sub>Dedicated</sub> | Cargas que precisam de hardware físico dedicado | Plano recorrente no WHMCS |
+| **Vibe** | Sites e aplicações criados com IA, com hospedagem incluída | Plano gratuito ou recorrente no WHMCS |
+| **GPU sob demanda** | Máquinas com uma GPU inteira, acesso SSH e hibernação | Por uso, do crédito do cliente no WHMCS |
+| **Modelos de IA** | Vários modelos em uma única API compatível com a OpenAI | Por uso, do crédito do cliente no WHMCS |
 
-### Produtos e ciclo de vida
+Os produtos e planos que você pode vender dependem do seu catálogo de parceiro.
+Todos usam o mesmo módulo, com roteamento pelo **BladeCP Product Type**.
 
-| Produto | O que o módulo faz | Escopo nesta candidata |
-| --- | --- | --- |
-| **Stack Container** | Criação, suspensão, reativação, troca de plano, troca de senha, encerramento, pedidos de cancelamento e single sign-on | Ciclo regular de provisionamento do WHMCS |
-| **Edge Cloud (VPS)** | O mesmo ciclo de vida do Stack Container | Ciclo regular de provisionamento do WHMCS |
-| **Dedicated** | Disponível pelo mesmo módulo e pelo mesmo roteamento por tipo de produto | Ciclo de vida manual, coordenado com a operação da BladeCP |
-| **Vibe** | Criação de conta, troca de plano, suspensão, reativação, encerramento e single sign-on | Somente planos elegíveis, com ciclo de vida de conta próprio e sem sincronização de uso de infraestrutura |
+### Hospedagem e servidores
 
-Stack e Edge foram desenhados para o ciclo regular de provisionamento do WHMCS.
-Produtos Dedicated estão disponíveis pelo mesmo módulo, mas seu provisionamento
-e ciclo de vida podem exigir tratamento manual explícito conforme o serviço
-oferecido pela plataforma. Confirme as operações disponíveis para o plano que
-você vende antes de habilitar fluxos automáticos para clientes.
+Stack Container e Edge Cloud seguem o ciclo completo do WHMCS: criação,
+suspensão, reativação, troca de plano, troca de senha, encerramento e single
+sign-on. Servidores Dedicated usam o mesmo módulo, com entrega e ciclo de vida
+manuais, coordenados com a operação da BladeCP. Confirme as operações do plano
+que você vende antes de habilitar fluxos automáticos para clientes.
+
+### Vibe
+
+O cliente descreve a ideia e cria o site ou a aplicação com IA. Cada serviço
+abre uma conta Vibe própria, com single sign-on pelo WHMCS. Um plano pago só é
+entregue depois que o WHMCS registra o pagamento. São aceitos somente planos
+elegíveis, sem sincronização de uso de infraestrutura.
+
+### GPU e modelos de IA
+
+A ativação é gratuita. O cliente paga pelo uso com o crédito da conta dele no
+WHMCS, adicionado em **Adicionar Fundos**. A cada hora fechada, o módulo
+desconta o consumo desse crédito, e o uso para quando ele acaba. Você precisa
+de saldo de parceiro na BladeCP e do cron do módulo; veja o
+[guia de configuração](docs/configuration.md#gpu-on-demand-and-ai-models) (em
+inglês).
+
+### Migração e Fast Deploy
+
+O **Fast Deploy** é um fluxo opcional na área do cliente para migrar a partir
+de um backup completo do cPanel, com a sua política: pagar antes de migrar,
+migrar e pagar para ativar, ou migrar e testar. Migrações feitas pelo **cPanel
+Migrator** viram serviços nativos do WHMCS, para que você as cobre no WHMCS. O
+dono só é reconhecido a partir de um serviço cPanel que o WHMCS já possui; os
+demais casos são confirmados pelo titular da conta ou decididos por um
+administrador.
 
 ### Provisionamento e gestão de serviços
 
-- Provisione serviços Stack, Edge, Dedicated e Vibe elegíveis a partir de pedidos WHMCS.
+- Crie serviços a partir de pedidos do WHMCS, com o ciclo de vida de cada produto.
 - Suspenda, reative, altere plano e encerre serviços por ações padrão do WHMCS quando a operação for suportada pelo produto escolhido.
 - Abra o painel BladeCP com single sign-on.
 - Abra o painel BladeCP de um serviço Stack ou Edge pela área administrativa do WHMCS, assinado pela chave da sua instalação, sem conta BladeCP para o administrador.
@@ -102,7 +130,7 @@ O provisionador funciona sem o addon. Quando ativado, o addon acrescenta uma
 - Opções da área do cliente por servidor, como o card de prompt do Vibe e o Fast Deploy.
 - Revisão de migrações, para escolher ou criar o cliente de uma migração que não pôde ser cobrada automaticamente.
 
-### Rotinas agendadas e migrações
+### Rotinas agendadas
 
 - **Um cron próprio.** O addon roda as filas leves a cada minuto e a
   sincronização diária uma vez por dia. Cada tarefa tem trava, prazo e
@@ -113,15 +141,6 @@ O provisionador funciona sem o addon. Quando ativado, o addon acrescenta uma
 - **Sincronização diária que preserva preços.** Opções configuráveis,
   disponibilidade do catálogo e o registro de webhooks ficam em ordem sem
   alterar as linhas de preço existentes.
-- **Cobrança do cPanel Migrator.** Migrações feitas pelo cPanel Migrator com a
-  chave de um servidor viram serviços nativos do WHMCS, para que você as cobre
-  no WHMCS. O dono só é reconhecido a partir de um serviço cPanel que o WHMCS
-  já possui; os demais casos são confirmados pelo titular da conta ou decididos
-  por um administrador.
-- **Fast Deploy.** Um fluxo opcional na área do cliente para migrar a partir de
-  um backup completo do cPanel, com uma política comercial para todos os planos
-  do servidor: pagar antes de migrar, migrar e pagar para ativar, ou migrar e
-  testar. Teste, vencimento e ativação valem quando a migração conclui.
 
 ## Explore a demonstração online
 
@@ -167,7 +186,7 @@ serviços dele.
 | --- | --- |
 | **Módulo de servidor** | Callbacks do WHMCS, roteamento por tipo de produto, painel do serviço na área do cliente e single sign-on |
 | **Addon** (opcional) | Configuração, catálogo, preços, opções da área do cliente, diagnóstico e revisão de migrações |
-| **Filas e cron do módulo** | Saída do acesso federado, boas-vindas do Vibe, importação da cobrança do cPanel Migrator e ponte comercial |
+| **Filas e cron do módulo** | Saída do acesso federado, boas-vindas do Vibe, crédito do cliente e uso por hora de GPU e modelos de IA, importação da cobrança do cPanel Migrator e ponte comercial |
 | **Cliente da API** | Credencial do registro de servidor, idempotência, logs mascarados e leituras em paralelo |
 | **Eventos** | Verificação de assinatura, janela contra repetição e caixa de entrada persistente sem duplicidade |
 | **Persistência** | Tabelas no banco do WHMCS, com a chave da API somente no registro de servidor |
