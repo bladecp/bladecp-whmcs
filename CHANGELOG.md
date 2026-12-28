@@ -6,6 +6,18 @@ The project follows [Semantic Versioning](https://semver.org/). Versions marked
 as release candidates are pre-release versions and may change before a stable
 release.
 
+## 0.9.0-rc.14
+
+This release candidate explains why WHMCS cannot reactivate a service that
+BladeCP itself suspended. Nothing else changes in the module since 0.9.0-rc.13.
+
+### Fixed
+
+- Unsuspending a Stack, Edge or Dedicated service that BladeCP itself suspended
+  now says that only BladeCP can reactivate it and to open a ticket, in English,
+  Portuguese and Spanish. It used to show a general conflict message that asked
+  to try again.
+
 ## 0.9.0-rc.13
 
 This release candidate delivers a paid Vibe plan only after WHMCS records its

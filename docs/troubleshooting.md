@@ -26,6 +26,13 @@ BladeCP, to avoid duplicate operational work.
 For Dedicated services, follow the manual lifecycle process. Hardware
 allocation and release are not automated by the module.
 
+## A suspended service cannot be reactivated
+
+**Unsuspend** answers that BladeCP suspended the service and only BladeCP can
+reactivate it. The suspension was made by BladeCP, not by WHMCS, so running the
+command again does not change it. Open a ticket with BladeCP. A service that
+WHMCS suspended is reactivated by **Unsuspend** as usual.
+
 ## Webhook status updates do not arrive
 
 Confirm that the registered URL is public HTTPS, has a valid certificate and

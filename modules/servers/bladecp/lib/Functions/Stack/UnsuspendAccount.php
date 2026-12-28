@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WHMCS\Module\Server\Bladecp\Functions\Stack;
 
 use WHMCS\Module\Server\Bladecp\Api\Client;
+use WHMCS\Module\Server\Bladecp\Api\Exceptions\ApiException;
 use WHMCS\Module\Server\Bladecp\Helpers\AdminText;
 use WHMCS\Module\Server\Bladecp\Helpers\Logger;
 use WHMCS\Module\Server\Bladecp\Helpers\ProvisionLifecycle;
@@ -34,11 +35,20 @@ final class UnsuspendAccount
             return 'success';
         }
 
-        $response = $client->post(
-            "/provisions/{$uuid}/unsuspend",
-            [],
-            ['Idempotency-Key' => ProvisionLifecycle::key($params['serviceid'] ?? '0', 'unsuspend', $snapshot)]
-        );
+        try {
+            $response = $client->post(
+                "/provisions/{$uuid}/unsuspend",
+                [],
+                ['Idempotency-Key' => ProvisionLifecycle::key($params['serviceid'] ?? '0', 'unsuspend', $snapshot)]
+            );
+        } catch (ApiException $e) {
+            // Trying again never works here: only BladeCP lifts its own suspension.
+            if (($e->body['code'] ?? '') === 'suspended_by_bladecp') {
+                Logger::logCall('UnsuspendAccount', ['uuid' => $uuid], ['error' => 'suspended_by_bladecp']);
+                return AdminText::t('lifecycle.suspended_by_bladecp');
+            }
+            throw $e;
+        }
 
         Logger::logCall('UnsuspendAccount', ['uuid' => $uuid], $response);
         if (!ProvisionLifecycle::confirms($response, $uuid, ProvisionLifecycle::ACTIVE)) {
